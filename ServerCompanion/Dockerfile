@@ -3,7 +3,7 @@
 # Music Assistant server with the optional Music Assistant One audio provider.
 # The upstream entrypoint, /data volume, port, and runtime behavior are inherited unchanged.
 # Dependabot proposes base updates; keep the tag and digest together.
-FROM ghcr.io/music-assistant/server:2.10.9@sha256:4ac0d5844363fbbefd6a61251df09d96cd546e05e01b8c1cc1a28803f0935e07
+FROM ghcr.io/music-assistant/server:2.11.1@sha256:bc5fc89e943cd4821ee8af1c810a426c95121d9021cc4d8c7fd1105463bf84cc
 
 LABEL org.opencontainers.image.title="Music Assistant One Server" \
       org.opencontainers.image.description="Music Assistant server with the Music Assistant One audio provider." \
