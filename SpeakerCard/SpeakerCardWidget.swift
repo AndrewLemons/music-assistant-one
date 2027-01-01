@@ -33,11 +33,11 @@ struct SpeakerCardWidget: Widget {
                     SpeakerCardView(speaker: context.attributes.speaker, state: state)
                 }
             } compactLeading: {
-                CardArtwork(id: state.song.artworkID, size: 24)
+                CardArtwork(song: state.song, size: 24)
             } compactTrailing: {
                 PlayingSymbol(isPlaying: state.isPlaying)
             } minimal: {
-                CardArtwork(id: state.song.artworkID, size: 24)
+                CardArtwork(song: state.song, size: 24)
             }
         }
     }
@@ -50,7 +50,7 @@ private struct SpeakerCardView: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack(spacing: 12) {
-                CardArtwork(id: state.song.artworkID, size: 48)
+                CardArtwork(song: state.song, size: 48, logs: true)
                 VStack(alignment: .leading, spacing: 1) {
                     Label(speaker, systemImage: "hifispeaker.fill")
                         .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
@@ -136,8 +136,9 @@ private struct PlayingSymbol: View {
 }
 
 private struct CardArtwork: View {
-    let id: String?
+    let song: SpeakerActivityAttributes.Song
     let size: CGFloat
+    var logs = false
 
     var body: some View {
         Group {
@@ -155,10 +156,19 @@ private struct CardArtwork: View {
         .accessibilityHidden(true)
     }
 
-    /// Live Activities reject images much larger than they appear.
     private var image: CGImage? {
-        guard let id, let data = SharedArtwork.load(id: id),
-              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let shared = song.artworkID.flatMap(SharedArtwork.load).flatMap(decode)
+        let image = shared ?? song.thumbnail.flatMap(decode)
+        if logs {
+            let source = shared != nil ? "shared" : image != nil ? "thumbnail" : "missing"
+            RemoteActivityLog.add("card artwork \(source)", unlessLast: true)
+        }
+        return image
+    }
+
+    /// Live Activities reject images much larger than they appear.
+    private func decode(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

@@ -10,8 +10,10 @@
             var title: String
             var subtitle: String
             var duration: Double
-            /// Artwork in `SharedArtwork`. Nil until it is there, so its arrival redraws the card.
+            /// Artwork in `SharedArtwork`, sharper than the thumbnail if the card can read it.
             var artworkID: String?
+            /// Travels with the card, so it shows even where the shared Keychain can't be read.
+            var thumbnail: Data?
         }
 
         struct ContentState: Codable, Hashable {
@@ -68,6 +70,22 @@
                     state.next = nil
                     state.elapsed = 0
                 default: state.elapsed = 0
+                }
+                return state
+            }
+
+            /// iOS limits a card's data to 4 KB, including its attributes, and refuses more.
+            func fitting(_ limit: Int = 3600) -> Self {
+                func size(_ state: Self) -> Int {
+                    (try? JSONEncoder().encode(state).count) ?? .max
+                }
+                var state = self
+                state.next?.thumbnail = nil
+                if size(state) > limit {
+                    state.next = nil
+                }
+                if size(state) > limit {
+                    state.song.thumbnail = nil
                 }
                 return state
             }

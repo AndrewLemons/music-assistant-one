@@ -722,7 +722,8 @@ private func cardState(playing: Bool = true, next: Bool = true) -> SpeakerActivi
                 "next_item": .object(["duration": .number(90), "name": .string("Third Track")]),
             ])
         },
-        prepareArtwork: { $0.name }, report: { reports.append($0) }, refreshDelays: [0.01]
+        prepareArtwork: { .init(id: $0.name, thumbnail: Data($0.name.utf8)) }, report: { reports.append($0) },
+        refreshDelays: [0.01]
     )
     #expect(card.show(player: Player(.object(["player_id": .string("kitchen")])), state: cardState()))
     await card.perform("next")
@@ -731,6 +732,7 @@ private func cardState(playing: Bool = true, next: Bool = true) -> SpeakerActivi
     #expect(presenter.shown[1].song.title == "Next Track")
     #expect(!presenter.shown.contains { !$0.isPlaying }, "A speaker loading a song isn't paused")
     #expect(presenter.current?.state.song.artworkID == "Next Track")
+    #expect(presenter.current?.state.song.thumbnail == Data("Next Track".utf8))
     #expect(reports == [.card])
 }
 
@@ -795,4 +797,48 @@ private func cardState(playing: Bool = true, next: Bool = true) -> SpeakerActivi
     await api.disconnect()
     await #expect(throws: URLError.self) { try await session.playback("pause") }
     #expect(reach == [true, false])
+}
+
+/// A card on an iPhone showed no artwork, which worked in the simulator. It now carries its own.
+@MainActor @Test func cardArtworkFitsInTheCard() async throws {
+    // Noise is the hardest image to compress.
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let context = try #require(CGContext(
+        data: nil, width: 640, height: 640, bitsPerComponent: 8, bytesPerRow: 0,
+        space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+    ))
+    for x in stride(from: 0, to: 640, by: 8) {
+        for y in stride(from: 0, to: 640, by: 8) {
+            context.setFillColor(
+                red: .random(in: 0 ... 1),
+                green: .random(in: 0 ... 1),
+                blue: .random(in: 0 ... 1),
+                alpha: 1
+            )
+            context.fill(CGRect(x: x, y: y, width: 8, height: 8))
+        }
+    }
+    let image = try #require(context.makeImage())
+    let thumbnail = try #require(SpeakerCard.thumbnail(image))
+    #expect(thumbnail.count <= 1500)
+    #expect(CGImageSourceCreateWithData(thumbnail as CFData, nil).flatMap {
+        CGImageSourceCreateImageAtIndex($0, 0, nil)
+    } != nil)
+
+    let presenter = CardPresenter()
+    let card = SpeakerCard(presenter: presenter, send: { _, _ in .null }, report: { _ in })
+    await card.addThumbnail(of: image, id: "cover")
+    var state = cardState()
+    state.song.artworkID = "cover"
+    #expect(card.show(player: Player(.object(["player_id": .string("kitchen")])), state: state))
+    #expect(presenter.current?.state.song.thumbnail != nil)
+
+    // Long titles in any script still fit in what iOS allows.
+    state.song.title = String(repeating: "\u{97F3}", count: 80)
+    state.song.subtitle = state.song.title
+    state.song.thumbnail = Data(count: 1500)
+    state.next = state.song
+    let fitted = state.fitting()
+    #expect(try JSONEncoder().encode(fitted).count <= 3600)
+    #expect(fitted.song.thumbnail != nil)
 }
