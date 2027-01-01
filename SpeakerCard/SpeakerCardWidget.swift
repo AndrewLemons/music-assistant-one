@@ -44,28 +44,18 @@ struct SpeakerCardWidget: Widget {
 }
 
 private struct SpeakerCardView: View {
+    /// iOS hides a card's contents while the phone is locked, if Live Activities aren't allowed
+    /// then (Settings > Face ID & Passcode). The song stays hidden; the controls needn't be.
+    @Environment(\.redactionReasons) private var redactionReasons
     let speaker: String
     let state: SpeakerActivityAttributes.ContentState
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 12) {
-                CardArtwork(song: state.song, size: 48, logs: true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Label(speaker, systemImage: "hifispeaker.fill")
-                        .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-                        .labelIconToTitleSpacing(4)
-                    Text(state.song.title).font(.subheadline.weight(.semibold))
-                    Text(state.failed ? "Couldn’t reach your server" : state.song.subtitle)
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                .lineLimit(1)
-                Spacer(minLength: 0)
-                PlayingSymbol(isPlaying: state.isPlaying)
-            }
-            .accessibilityElement(children: .combine)
-            if state.song.duration > 0 {
-                CardProgress(state: state)
+            if redactionReasons.isEmpty {
+                song
+            } else {
+                hiddenSong
             }
             HStack(spacing: 44) {
                 button("previous", "Previous Track", "backward.fill").disabled(!state.canSkip)
@@ -76,6 +66,45 @@ private struct SpeakerCardView: View {
                 .contentTransition(.symbolEffect(.replace))
                 button("next", "Next Track", "forward.fill").disabled(!state.canSkip)
             }
+            .unredacted()
+        }
+    }
+
+    private var hiddenSong: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "music.note").font(.title2).foregroundStyle(.secondary)
+                .frame(width: 48, height: 48)
+                .background(.quaternary, in: .rect(cornerRadius: 8))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Music Assistant One").font(.subheadline.weight(.semibold))
+                Text("Unlock to see what’s playing").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .unredacted()
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var song: some View {
+        HStack(spacing: 12) {
+            CardArtwork(song: state.song, size: 48)
+            VStack(alignment: .leading, spacing: 1) {
+                Label(speaker, systemImage: "hifispeaker.fill")
+                    .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                    .labelIconToTitleSpacing(4)
+                Text(state.song.title).font(.subheadline.weight(.semibold))
+                Text(state.failed ? "Couldn’t reach your server" : state.song.subtitle)
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            PlayingSymbol(isPlaying: state.isPlaying)
+        }
+        .accessibilityElement(children: .combine)
+        if state.song.duration > 0 {
+            CardProgress(state: state)
         }
     }
 
@@ -138,7 +167,6 @@ private struct PlayingSymbol: View {
 private struct CardArtwork: View {
     let song: SpeakerActivityAttributes.Song
     let size: CGFloat
-    var logs = false
 
     var body: some View {
         Group {
@@ -156,14 +184,10 @@ private struct CardArtwork: View {
         .accessibilityHidden(true)
     }
 
+    /// Only what the card's own data holds. Anything slow or unavailable here, such as the
+    /// Keychain, could keep iOS from drawing the card.
     private var image: CGImage? {
-        let shared = song.artworkID.flatMap(SharedArtwork.load).flatMap(decode)
-        let image = shared ?? song.thumbnail.flatMap(decode)
-        if logs {
-            let source = shared != nil ? "shared" : image != nil ? "thumbnail" : "missing"
-            RemoteActivityLog.add("card artwork \(source)", unlessLast: true)
-        }
-        return image
+        song.thumbnail.flatMap(decode)
     }
 
     /// Live Activities reject images much larger than they appear.

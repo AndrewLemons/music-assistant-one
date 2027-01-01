@@ -100,6 +100,11 @@
             self.refreshDelays = refreshDelays
         }
 
+        /// Whether the person allows Live Activities from this app.
+        static var isAllowed: Bool {
+            ActivityAuthorizationInfo().areActivitiesEnabled
+        }
+
         var isShowing: Bool {
             presenter.current != nil
         }

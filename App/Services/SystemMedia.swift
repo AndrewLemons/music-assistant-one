@@ -24,11 +24,12 @@ final class SystemMedia {
         private var remotePublisher: AnyObject?
         private var commandReceiver: Int32?
         private var showsRemotePlayback = false
-        /// The card replaces the system's player while the app is off screen.
+        /// The card, rather than the system's player, controls the speaker while the app is off
+        /// screen. The system's never starts then: ending one leaves an empty player beside the card.
+        private var usesCard = false
+        private var usesCardChecked = Date.distantPast
         private var showsCard = false
         private var isInBackground = false
-        /// Neither player shows: nothing played recently, and the system's couldn't be controlled.
-        private var hidesSystemPlayer = false
         private var lastPlayed = Date.distantPast
         /// iOS has suspended the app since it left the screen, so what it knows can be old.
         private var wasSuspended = false
@@ -87,6 +88,7 @@ final class SystemMedia {
                 isInBackground = true
                 wasSuspended = true
                 showsCard = SpeakerCard.shared.isShowing
+                usesCard = showsCard
             default: break
             }
             observers.append(NotificationCenter.default.addObserver(
@@ -183,13 +185,10 @@ final class SystemMedia {
                 shareArtwork(of: [item] + model.neighboringItems, server: model.saved?.address)
                 SpeakerCard.shared.update(state)
             }
-            // The app leaves the system's player ended until it returns to the screen.
-            if isInBackground, showsCard || hidesSystemPlayer {
-                return
-            }
             if !useLocal, queue.isPlaying {
                 lastPlayed = .now
             }
+            choosePlayer()
         #endif
         #if os(iOS)
             let playsLocally = useLocal
@@ -200,7 +199,13 @@ final class SystemMedia {
                 let publisher = remotePublisher as? RemotePlaybackPublisher
                 if !playsLocally {
                     clearLocal()
-                    if let saved = model.saved, queue.raw["ended"].bool != true {
+                    if usesCard {
+                        if !showsCard {
+                            shareArtwork(of: [item] + model.neighboringItems, server: model.saved?.address)
+                        }
+                        publisher?.update(nil)
+                        showsRemotePlayback = queue.raw["ended"].bool != true
+                    } else if let saved = model.saved, queue.raw["ended"].bool != true {
                         var attributes = RemotePlaybackAttributes(
                             server: saved.address,
                             addresses: saved.addresses,
@@ -279,6 +284,32 @@ final class SystemMedia {
     }
 
     #if os(iOS)
+        /// Decides while the app is on screen, since iOS starts the card only then.
+        private func choosePlayer() {
+            // Its screen shows only the system's player.
+            if UIApplication.shared.connectedScenes.contains(where: {
+                $0.session.role == .carTemplateApplication
+            }) {
+                usesCard = false
+                usesCardChecked = .distantPast
+                if showsCard {
+                    endCard()
+                }
+                return
+            }
+            guard UIApplication.shared.applicationState == .active, usesCardChecked.timeIntervalSinceNow < -5,
+                  let addresses = model?.saved?.addresses else { return }
+            usesCardChecked = .now
+            guard SpeakerCard.isAllowed else { usesCard = false; return }
+            if #available(iOS 27, *) {
+                usesCard = !RemoteReach.usesSystemPlayer(
+                    reachable: RemoteReach.load(addresses: addresses), addresses: addresses
+                )
+            } else {
+                usesCard = true
+            }
+        }
+
         /// The card for the selected speaker, or nil without one.
         private func cardState(player: Player, queue: PlayerQueue, item: MediaItem) -> SpeakerCard.State? {
             guard let model, let server = model.saved?.address else { return nil }
@@ -297,17 +328,18 @@ final class SystemMedia {
 
         /// iOS lets an app start a card only while it is on screen, so this runs as it leaves.
         private func showCard() {
-            guard let model, !model.isDemo, showsRemotePlayback, !showsCard, !controlsLocalPlayback,
-                  let addresses = model.saved?.addresses, let player = model.selectedPlayer,
+            guard let model, !model.isDemo, usesCard, showsRemotePlayback, !showsCard, !controlsLocalPlayback,
+                  lastPlayed.timeIntervalSinceNow > -600, let player = model.selectedPlayer,
                   let queue = model.queue, let item = queue.current,
                   let state = cardState(player: player, queue: queue, item: item) else { return }
-            if #available(iOS 27, *), RemoteReach.usesSystemPlayer(
-                reachable: RemoteReach.load(addresses: addresses), addresses: addresses
-            ) {
-                return
-            }
-            guard lastPlayed.timeIntervalSinceNow > -600 else { hidesSystemPlayer = true; return }
             showsCard = SpeakerCard.shared.show(player: player, state: state)
+            let artwork = state.song.artworkID.map(SpeakerCard.shared.hasThumbnail) == true
+            RemoteActivityLog.add("card \(showsCard ? "shown" : "refused") artwork=\(artwork)")
+            if !showsCard {
+                usesCard = false
+                usesCardChecked = .now
+                update()
+            }
             PlaybackDiagnostics
                 .log(
                     "speaker card shown=\(showsCard) next=\(state.next != nil) stale=\(state.staleDate?.timeIntervalSinceNow ?? -1)"
@@ -317,7 +349,7 @@ final class SystemMedia {
         private func hideCard() {
             isInBackground = false
             wasSuspended = false
-            hidesSystemPlayer = false
+            usesCardChecked = .distantPast
             // Also ends one from before the app was last closed.
             endCard()
             update()
@@ -331,10 +363,6 @@ final class SystemMedia {
         private func enterBackground() {
             isInBackground = true
             beginBackgroundControl()
-            if showsCard || hidesSystemPlayer, #available(iOS 27, *) {
-                // One player at a time: its buttons stop working once iOS suspends the app.
-                (remotePublisher as? RemotePlaybackPublisher)?.update(nil)
-            }
         }
 
         /// iOS suspends the app seconds after it leaves the screen. Asking for the time iOS allows

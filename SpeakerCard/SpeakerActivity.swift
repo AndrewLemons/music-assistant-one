@@ -10,9 +10,9 @@
             var title: String
             var subtitle: String
             var duration: Double
-            /// Artwork in `SharedArtwork`, sharper than the thumbnail if the card can read it.
+            /// Identifies the artwork to the app.
             var artworkID: String?
-            /// Travels with the card, so it shows even where the shared Keychain can't be read.
+            /// The artwork itself. It travels with the card, which can't load anything.
             var thumbnail: Data?
         }
 

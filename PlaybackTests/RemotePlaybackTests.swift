@@ -781,6 +781,12 @@ private func cardState(playing: Bool = true, next: Bool = true) -> SpeakerActivi
     #expect(RemoteReach.usesSystemPlayer(reachable: nil, addresses: [home, away]))
     #expect(!RemoteReach.usesSystemPlayer(reachable: false, addresses: [home, away]))
     #expect(RemoteReach.usesSystemPlayer(reachable: true, addresses: [home]))
+
+    // Only the system's player can find out that a VPN came back, so it gets another chance.
+    let blocked = RemoteReach(isReachable: false, addresses: [away.baseURL])
+    #expect(blocked.isCurrent())
+    #expect(!blocked.isCurrent(at: .now + 3700))
+    #expect(RemoteReach(isReachable: true, addresses: [away.baseURL]).isCurrent(at: .now + 3700))
 }
 
 /// What iOS answers when it keeps the extension off the home network.

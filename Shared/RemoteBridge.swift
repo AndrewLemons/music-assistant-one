@@ -153,11 +153,18 @@
         private static let value = RemoteSharedValue(name: "reach")
         let isReachable: Bool
         let addresses: [URL]
+        var date: Date? = .now
 
-        /// Nil when the extension hasn't tried these addresses.
+        /// Only the extension can find out, and it runs only if the system's player is used. So a
+        /// failure is forgotten after a while: a VPN may be on by then.
+        func isCurrent(at now: Date = .now) -> Bool {
+            isReachable || (date.map { now.timeIntervalSince($0) < 3600 } ?? false)
+        }
+
+        /// Nil when the extension hasn't tried these addresses lately.
         static func load(addresses: [ServerAddress]) -> Bool? {
             guard let reach = value.read().flatMap({ try? JSONDecoder().decode(Self.self, from: $0) }),
-                  Set(reach.addresses) == Set(addresses.map(\.baseURL)) else { return nil }
+                  reach.isCurrent(), Set(reach.addresses) == Set(addresses.map(\.baseURL)) else { return nil }
             return reach.isReachable
         }
 
