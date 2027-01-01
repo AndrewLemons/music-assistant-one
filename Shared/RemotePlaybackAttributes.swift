@@ -57,6 +57,14 @@
             )
         }
 
+        /// Where to fetch artwork, best first. Artwork on the server is at each of its addresses.
+        func artworkSources(for url: URL) -> [URL] {
+            let base = serverURL.absoluteString + "/"
+            guard url.absoluteString.hasPrefix(base) else { return [url] }
+            let path = url.absoluteString.dropFirst(base.count)
+            return addresses.compactMap { URL(string: $0.baseURL.absoluteString + "/" + path) }
+        }
+
         mutating func updatePlayer(_ player: Player) {
             let fields = [
                 "player_id",

@@ -249,18 +249,82 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
         ]),
     ])
     let image = try #require(Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA4AAAAvAUAAAAcQEf0PRET/Aw=="))
+    var shared = false
     let session = RemotePlaybackSession(
         attributes: initial,
         api: PlaybackAPI(queue: initial.queue),
         readToken: { _ in nil },
         fetchArtwork: { _ in throw URLError(.notConnectedToInternet) },
-        sharedArtwork: { $0 == "https://example.com/art" ? image : nil }
+        sharedArtwork: { shared && $0 == "https://example.com/art" ? image : nil }
     )
     #expect(session.content?.artwork == nil)
+    shared = true
     initial.sharedArtworkID = "https://example.com/art"
     initial.timestamp = .now
     session.update(initial)
     #expect(session.content?.artwork?.id == "https://example.com/art")
+}
+
+/// Artwork prepared ahead shows with the new song, before the app publishes anything about it.
+@MainActor @Test func artworkPreparedForTheNextSongShowsAtOnce() throws {
+    func playing(_ song: String) throws -> RemotePlaybackAttributes {
+        var value = try attributes()
+        value.queue = value.queue.merging(["current_item": .object([
+            "uri": .string("track://\(song)"), "image": .object(["path": .string("https://example.com/\(song)")]),
+        ])])
+        return value
+    }
+    let image = try #require(Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA4AAAAvAUAAAAcQEf0PRET/Aw=="))
+    let first = try playing("1")
+    let session = RemotePlaybackSession(
+        attributes: first,
+        api: PlaybackAPI(queue: first.queue),
+        readToken: { _ in nil },
+        fetchArtwork: { _ in throw URLError(.notConnectedToInternet) },
+        sharedArtwork: { ["https://example.com/1", "https://example.com/2"].contains($0) ? image : nil }
+    )
+    #expect(session.content?.artwork?.id == "https://example.com/1")
+    try session.update(playing("2"))
+    #expect(session.content?.artwork?.id == "https://example.com/2")
+}
+
+@Test func sharedArtworkKeepsOnlyNearbySongs() {
+    defer { RemoteSharedValue.eraseAll() }
+    // Keychain access needs a signed test host.
+    guard SharedArtwork.save(Data("a".utf8), id: "a") else { return }
+    #expect(SharedArtwork.save(Data("b".utf8), id: "b"))
+    SharedArtwork.keepOnly(["b"])
+    #expect(SharedArtwork.load(id: "a") == nil)
+    #expect(SharedArtwork.load(id: "b") == Data("b".utf8))
+}
+
+@Test func artworkIsFetchedFromEveryAddress() throws {
+    let base = try attributes()
+    let value = try RemotePlaybackAttributes(
+        server: ServerAddress("http://192.168.1.10:8095"),
+        addresses: [ServerAddress("http://192.168.1.10:8095"), ServerAddress("https://music.example.com/ma")],
+        player: Player(remotePlayer), queue: PlayerQueue(base.queue)
+    )
+    let onServer = try #require(URL(string: "http://192.168.1.10:8095/imageproxy/art?size=512"))
+    #expect(value.artworkSources(for: onServer).map(\.absoluteString) == [
+        "https://music.example.com/ma/imageproxy/art?size=512", "http://192.168.1.10:8095/imageproxy/art?size=512",
+    ])
+    let elsewhere = try #require(URL(string: "https://images.example.com/art"))
+    #expect(value.artworkSources(for: elsewhere) == [elsewhere])
+}
+
+@MainActor @Test func lostRemoteUpdatesAreSentAgain() async throws {
+    let initial = try attributes()
+    let publication = Publication(id: initial.id)
+    publication.failPrimary = false
+    let publisher = RemotePlaybackPublisher(
+        recover: { [] }, start: { _ in publication }, isForeground: { false }, retryDelay: .milliseconds(10)
+    )
+    publisher.update(initial)
+    publication.failingUpdates = 1
+    try await Task.sleep(for: .milliseconds(50))
+    publisher.update(initial)
+    try await waitForPublication { publication.updates == 1 }
 }
 
 @MainActor @Test func commandsForAHomeServerRunInTheApp() async throws {
@@ -450,11 +514,16 @@ private actor ArtworkFetcher {
     var ends = 0
     var primaryRequests = 0
     var failPrimary = true
+    var failingUpdates = 0
     init(id: String) {
         self.id = id
     }
 
     func update(_: RemotePlaybackAttributes) async throws {
+        if failingUpdates > 0 {
+            failingUpdates -= 1
+            throw RemoteMediaSessionError.internalFailure
+        }
         updates += 1
     }
 

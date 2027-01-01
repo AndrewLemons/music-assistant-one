@@ -30,6 +30,21 @@
             return SecItemAdd(addition as CFDictionary, nil) == errSecSuccess
         }
 
+        func erase() {
+            SecItemDelete(base as CFDictionary)
+        }
+
+        static func names() -> [String] {
+            var result: CFTypeRef?
+            SecItemCopyMatching([
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecReturnAttributes as String: true,
+                kSecMatchLimit as String: kSecMatchLimitAll,
+            ] as CFDictionary, &result)
+            return (result as? [[String: Any]] ?? []).compactMap { $0[kSecAttrAccount as String] as? String }
+        }
+
         static func eraseAll() {
             SecItemDelete([
                 kSecClass as String: kSecClassGenericPassword,
@@ -46,25 +61,26 @@
         }
     }
 
-    /// The current song's artwork, as the app fetched it.
-    struct SharedArtwork: Codable, Sendable, Equatable {
-        /// The artwork URL, which identifies the image.
-        let id: String
-        let data: Data
+    /// Artwork the app fetched for the current song and its neighbors, so the extension has it the
+    /// moment the song changes, even while iOS has suspended the app.
+    enum SharedArtwork {
+        private static let prefix = "artwork|"
 
-        private static let value = RemoteSharedValue(name: "artwork")
-
+        /// `id` is the artwork URL, which identifies the image.
         static func load(id: String) -> Data? {
-            guard let saved = value.read(), let artwork = try? PropertyListDecoder().decode(Self.self, from: saved),
-                  artwork.id == id else { return nil }
-            return artwork.data
+            RemoteSharedValue(name: prefix + id).read()
         }
 
-        @discardableResult func save() -> Bool {
-            let encoder = PropertyListEncoder()
-            encoder.outputFormat = .binary
-            guard let data = try? encoder.encode(self) else { return false }
-            return Self.value.write(data)
+        @discardableResult static func save(_ data: Data, id: String) -> Bool {
+            RemoteSharedValue(name: prefix + id).write(data)
+        }
+
+        /// Erases artwork for songs no longer near the current one.
+        static func keepOnly(_ ids: Set<String>) {
+            let kept = Set(ids.map { prefix + $0 })
+            for name in RemoteSharedValue.names() where name.hasPrefix("artwork") && !kept.contains(name) {
+                RemoteSharedValue(name: name).erase()
+            }
         }
     }
 
