@@ -110,7 +110,7 @@ Keep version/build management consistent: the supplied export options preserve t
 - **Review access:** follow [the App Store review handoff](APP_STORE_REVIEW.md). Provide the reachable server and active review account in App Store Connect. The `--demo` launch argument is a developer fixture and cannot replace review access.
 - **Listing:** final name, description, keywords, category, age-rating questionnaire, screenshots for supported device classes, support/privacy URLs, contact details, availability, and pricing. Recheck icon appearance and third-party license/attribution obligations, including SendspinKit and binary codecs.
 - **Real devices:** test local-network permission allowed/denied, manual URL, discovery, sign-in, relaunch, pairing persistence, audio with screen locked and app backgrounded, interruptions, route changes/AirPlay, reconnects, and iPad layout. Verify Release Keychain behavior, not only Debug.
-- **Current app limits:** older Sendspin protocols, offline playback, and CarPlay are not implemented; the listing should match supported functionality.
+- **Current app limits:** older Sendspin protocols are not implemented, and [CarPlay](CARPLAY.md) awaits Apple’s approval; the listing should match supported functionality.
 
 ## Sources
 

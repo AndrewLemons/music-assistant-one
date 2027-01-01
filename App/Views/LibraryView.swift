@@ -69,12 +69,13 @@ private struct CategoryRow: View {
     let symbol: String
     let route: Route
     var last = false
+    @ScaledMetric(relativeTo: .title3) private var symbolWidth = 28.0
 
     var body: some View {
         NavigationLink(value: route) {
             VStack(spacing: 0) {
                 HStack(spacing: 14) {
-                    Image(systemName: symbol).foregroundStyle(.tint).frame(width: 28)
+                    Image(systemName: symbol).foregroundStyle(.tint).frame(width: symbolWidth)
                     Text(title).foregroundStyle(.primary)
                     Spacer()
                     Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -83,7 +84,7 @@ private struct CategoryRow: View {
                 .padding(.vertical, 12)
                 .contentShape(.rect)
                 if !last {
-                    Divider().padding(.leading, 42)
+                    Divider().padding(.leading, symbolWidth + 14)
                 }
             }
         }

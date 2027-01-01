@@ -154,10 +154,12 @@ func pausedQueueUsesServerResumePositionWhenPlayerClockResets(_ state: String) {
     #expect(!hidden.isVisiblePlaybackTarget(localPlayerID: nil))
     #expect(hidden.isVisiblePlaybackTarget(localPlayerID: "phone"))
     // Another device running this app is only connected while it is made available.
-    #expect(player([
-        "hide_in_ui": .bool(true), "private": .bool(true),
+    let shared = player([
+        "hide_in_ui": .bool(true), "private": .bool(true), "name": .string("iPad · Music Assistant One"),
         "device_info": .object(["manufacturer": .string("Music Assistant One")]),
-    ]).isVisiblePlaybackTarget(localPlayerID: "mac"))
+    ])
+    #expect(shared.isVisiblePlaybackTarget(localPlayerID: "mac"))
+    #expect(shared.name == "iPad")
     #expect(player(["hide_in_ui": .bool(false)]).isVisiblePlaybackTarget(localPlayerID: "mac"))
     #expect(!player(["enabled": .bool(false)]).isVisiblePlaybackTarget(localPlayerID: "phone"))
     #expect(player(["available": .bool(false)]).isVisiblePlaybackTarget(localPlayerID: nil))

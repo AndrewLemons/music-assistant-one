@@ -3,6 +3,7 @@
 - `Core`: independently testable Swift package. JSON wire values, server address validation, media/player/queue projections, and an actor-isolated WebSocket client. No UI or audio dependencies.
 - `App/AppModel.swift`: main-actor observable state and user actions. Owns authentication lifecycle, selected output, library/search, event coalescing, and reconnect backoff.
 - `App/Services`: Keychain credentials, Bonjour discovery, independent AVQueuePlayer audio, background downloads, Sendspin transport, and Apple system media controls.
+- `App/CarPlay`: the [CarPlay](CARPLAY.md) app, built from system templates on the shared model.
 - `App/Views`: platform-adaptive SwiftUI views. Network commands flow through AppModel; server updates determine playback state.
 - `project.yml`: XcodeGen source of truth. The generated Xcode project and package resolution are committed for normal Xcode use.
 
