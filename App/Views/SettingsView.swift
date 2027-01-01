@@ -103,7 +103,8 @@ private struct ServerSection: View {
     }
 }
 
-/// Address, version, and connection controls for the signed-in server.
+/// Address, version, and connection controls for the signed-in server. Presentations belong to
+/// one row: in a form, a modifier on the group applies to every row and presents more than once.
 private struct ServerDetails: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -112,47 +113,40 @@ private struct ServerDetails: View {
     @State private var signingIn = false
 
     var body: some View {
-        Group {
-            #if os(macOS)
-                LabeledContent("Name", value: model.serverName)
-            #endif
-            if let saved = model.saved {
-                LabeledContent("Address") { Text(saved.address.baseURL.absoluteString).textSelection(.enabled) }
-                if let away = saved.awayAddress {
-                    LabeledContent("Away Address") { Text(away.baseURL.absoluteString).textSelection(.enabled) }
+        #if os(macOS)
+            LabeledContent("Name", value: model.serverName)
+        #endif
+        if let saved = model.saved {
+            LabeledContent("Address") { Text(saved.address.baseURL.absoluteString).textSelection(.enabled) }
+            if let away = saved.awayAddress {
+                LabeledContent("Away Address") { Text(away.baseURL.absoluteString).textSelection(.enabled) }
+            }
+            Button("Change Address…") { editingAddress = true }
+                .accessibilityIdentifier("changeAddress")
+                .sheet(isPresented: $editingAddress) { ServerAddressView() }
+        }
+        if !model.serverVersion.isEmpty {
+            LabeledContent("Version", value: model.serverVersion)
+        }
+        LabeledContent("Status") { ConnectionStatus() }
+        if model.needsSignIn {
+            Text("Your sign-in expired. Downloads still play.").font(.footnote).foregroundStyle(.secondary)
+            Button("Sign In…") { signingIn = true }
+                .sheet(isPresented: $signingIn) { SignInSheet() }
+        } else if model.connection != .connected {
+            if let error = model.connectionError {
+                Text(error).font(.footnote).foregroundStyle(.secondary)
+            }
+            Button("Retry Connection") { model.retryConnection() }
+        }
+        Button("Sign Out…", role: .destructive) { confirmingSignOut = true }
+            .confirmationDialog("Sign out of \(model.serverName)?", isPresented: $confirmingSignOut) {
+                Button("Sign Out", role: .destructive) {
+                    Task { await model.disconnect(forget: true); dismiss() }
                 }
-                Button("Change Address…") { editingAddress = true }
-                    .accessibilityIdentifier("changeAddress")
+            } message: {
+                Text("Playback on this device stops and its downloads are removed. Speakers keep playing.")
             }
-            if !model.serverVersion.isEmpty {
-                LabeledContent("Version", value: model.serverVersion)
-            }
-            LabeledContent("Status") { ConnectionStatus() }
-            if model.needsSignIn {
-                Text("Your sign-in expired. Downloads still play.").font(.footnote).foregroundStyle(.secondary)
-                Button("Sign In…") { signingIn = true }
-            } else if model.connection != .connected {
-                if let error = model.connectionError {
-                    Text(error).font(.footnote).foregroundStyle(.secondary)
-                }
-                Button("Retry Connection") { model.retryConnection() }
-            }
-            Button("Sign Out…", role: .destructive) { confirmingSignOut = true }
-        }
-        .sheet(isPresented: $editingAddress) { ServerAddressView() }
-        .sheet(isPresented: $signingIn) { SignInSheet() }
-        .onChange(of: model.needsSignIn) { _, needed in
-            if !needed {
-                signingIn = false
-            }
-        }
-        .confirmationDialog("Sign out of \(model.serverName)?", isPresented: $confirmingSignOut) {
-            Button("Sign Out", role: .destructive) {
-                Task { await model.disconnect(forget: true); dismiss() }
-            }
-        } message: {
-            Text("Playback on this device stops and its downloads are removed. Speakers keep playing.")
-        }
     }
 }
 

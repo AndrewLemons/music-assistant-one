@@ -373,6 +373,8 @@ final class AppModel {
         do { try adopt(session, for: target) }
         catch { await api.disconnect(); connection = .disconnected; throw error }
         localRecoveryTask?.cancel(); localRecoveryTask = nil
+        // A task from the previous generation ends itself, and would block new ones if kept.
+        reconnectTask?.cancel(); reconnectTask = nil
         generation = UUID()
         connection = .connected
         showConnection = false
@@ -707,7 +709,8 @@ final class AppModel {
             guard id == selectedPlayerID, epoch == generation, !Task.isCancelled else { return }
             let queueID = result["queue_id"].string ?? ""
             if revisions[queueID] == queueEventRevisions[queueID] {
-                queue = result == .null ? nil : confirmedQueue?.receiving(result) ?? PlayerQueue(result)
+                let snapshot = result == .null ? selectedPlayer?.externalPlayback?.raw : result
+                queue = snapshot.map { confirmedQueue?.receiving($0) ?? PlayerQueue($0) }
             }
             await loadLocalQueue()
             guard id == selectedPlayerID, epoch == generation, !Task.isCancelled else { return }
@@ -783,6 +786,9 @@ final class AppModel {
             queueLoading = false; queueError = nil; return
         }
         guard connection == .connected, let queue, !isDemo, !queueEditing else { return }
+        if queue.isExternal {
+            queueItems = []; queueError = nil; return
+        }
         if queueLoading {
             queueReloadRequested = true
             return
@@ -1609,7 +1615,8 @@ final class AppModel {
     }
 
     func retryConnection() {
-        guard hasSavedSession, !needsSignIn, connection != .connected else { return }
+        // An attempt under way ends by itself. A second one would take over its session.
+        guard hasSavedSession, !needsSignIn, connection == .reconnecting else { return }
         reconnectTask?.cancel(); reconnectTask = nil
         scheduleReconnect(immediate: true)
     }

@@ -83,6 +83,12 @@ public actor MusicAssistantClient {
                 }
                 return nil
             }
+            if failures.contains(where: { ($0 as? URLError)?.code == .appTransportSecurityRequiresSecureConnection }) {
+                throw MAError
+                    .message(
+                        "Use an https address for a server on the internet. Your sign-in would be readable over http."
+                    )
+            }
             throw failures.first { $0 is MAError } ?? failures.first ?? MAError.message(notAServer)
         }
     }

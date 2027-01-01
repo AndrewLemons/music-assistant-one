@@ -38,6 +38,11 @@ public struct MediaItem: Identifiable, Sendable, Equatable {
         raw["favorite"].bool == true
     }
 
+    /// Playing from outside Music Assistant, so there is nothing to open, save, or download.
+    public var isExternal: Bool {
+        raw["external"].bool == true
+    }
+
     public var isEditablePlaylist: Bool {
         kind == "playlist" && provider == "library" && raw["is_editable"].bool == true
     }
@@ -183,8 +188,17 @@ public struct Player: Identifiable, Sendable, Equatable {
         if represents(localPlayerID: localPlayerID) {
             return true
         }
-        return raw["hide_in_ui"].bool != true
+        return raw["hide_in_ui"].bool != true || isSharedDevice
     }
+
+    /// Another device running this app, made available in its settings. The server hides every
+    /// app's player by default, because most apps only play for themselves.
+    public var isSharedDevice: Bool {
+        isPrivate && raw["device_info"]["manufacturer"].string == Self.manufacturer
+    }
+
+    /// How this app describes itself when it registers as a player.
+    public static let manufacturer = "Music Assistant One"
 
     public func represents(localPlayerID: String?) -> Bool {
         guard let localPlayerID else { return false }
@@ -206,6 +220,28 @@ public struct Player: Identifiable, Sendable, Equatable {
 
     public var state: String {
         raw["playback_state"].string ?? raw["state"].string ?? "idle"
+    }
+
+    /// What a speaker plays without a Music Assistant queue, such as AirPlay or Spotify Connect.
+    public var externalPlayback: PlayerQueue? {
+        let media = raw["current_media"]
+        guard ["playing", "paused"].contains(state), let title = media["title"].string, !title.isEmpty
+        else { return nil }
+        var item: [String: JSONValue] = [
+            "uri": .string(media["uri"].string ?? title), "name": .string(title),
+            "media_type": media["media_type"], "duration": media["duration"], "external": .bool(true),
+        ]
+        if let artist = media["artist"].string, !artist.isEmpty {
+            item["artists"] = .array([.object(["name": .string(artist)])])
+        }
+        if let image = media["image_url"].string {
+            item["image"] = .object(["type": .string("thumb"), "path": .string(image)])
+        }
+        return PlayerQueue(.object([
+            "queue_id": .string(id), "active": .bool(false), "external": .bool(true), "state": .string(state),
+            "current_item": .object(item), "elapsed_time": media["elapsed_time"],
+            "elapsed_time_last_updated": media["elapsed_time_last_updated"],
+        ]))
     }
 
     public var volume: Double? {
@@ -251,6 +287,10 @@ public struct Player: Identifiable, Sendable, Equatable {
         let ownsQueue = queue.map {
             !$0.id.isEmpty && ($0.raw["active"].bool == true || raw["active_source"].string == $0.id)
         } ?? false
+        // These commands address a queue, which an outside source doesn't have.
+        if queue?.isExternal == true, ["seek", "shuffle", "repeat"].contains(command) {
+            return false
+        }
         switch command {
         case "play", "pause":
             return source?["can_play_pause"].bool ?? (ownsQueue || supportedFeatures.contains(.pause))
@@ -334,7 +374,7 @@ public struct PlayerQueue: Sendable, Equatable {
     }
 
     public func applying(_ event: JSONValue, at date: Date = .now) -> PlayerQueue? {
-        guard event["object_id"].string == id else { return nil }
+        guard event["object_id"].string == id, !isExternal else { return nil }
         switch event["event"].string {
         case "queue_updated":
             guard event["data"]["queue_id"].string == id else { return nil }
@@ -348,6 +388,11 @@ public struct PlayerQueue: Sendable, Equatable {
 
     public var id: String {
         raw["queue_id"].string ?? ""
+    }
+
+    /// Playback that the server reports but doesn't manage.
+    public var isExternal: Bool {
+        raw["external"].bool == true
     }
 
     public var isPlaying: Bool {

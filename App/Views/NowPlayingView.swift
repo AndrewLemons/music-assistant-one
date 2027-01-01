@@ -167,7 +167,7 @@ struct NowPlayingView: View {
             }
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let item = model.current {
+            if let item = model.current, !item.isExternal {
                 let favorite = model.resolvedMedia(item).isFavorite
                 Group {
                     Button {

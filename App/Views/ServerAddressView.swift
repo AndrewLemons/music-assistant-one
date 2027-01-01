@@ -159,7 +159,10 @@ struct ServerAddressView: View {
         case let .verified(address):
             return address
         case let .unreachable(address, reason):
-            problem = .unreachable("\(address.baseURL.absoluteString) didn’t answer. \(reason)")
+            problem =
+                .unreachable(
+                    "\(address.baseURL.absoluteString) didn’t answer. \(reason) You can still save it, such as for a VPN that isn’t connected now."
+                )
         case let .different(address, name):
             problem = .different(address: address.baseURL.absoluteString, name: name)
         }
