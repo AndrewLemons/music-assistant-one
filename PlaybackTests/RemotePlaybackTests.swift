@@ -181,6 +181,26 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
     }
 }
 
+/// The extension has about 2 MB to spare. Decoding an enlarged cover there ended it without an error.
+@Test func preparedArtworkNeedsNoMemory() throws {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let side = CGFloat(SharedArtwork.pixels)
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
+    let draw: (UIGraphicsImageRendererContext) -> Void = { context in
+        UIColor.red.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+    }
+    let enlarged = CGSize(width: 1200, height: 1200)
+    let jpeg = renderer.jpegData(withCompressionQuality: 0.8, actions: draw)
+    _ = try RemoteArtwork.representation(data: jpeg, size: enlarged, availableMemory: 0)
+    let png = renderer.pngData(actions: draw)
+    #expect(throws: ArtworkRepresentation.ArtworkRepresentationError.self) {
+        try RemoteArtwork.representation(data: png, size: enlarged, availableMemory: 2_000_000)
+    }
+    _ = try RemoteArtwork.representation(data: png, size: enlarged, availableMemory: 50_000_000)
+}
+
 @Test func remoteArtworkRejectsInvalidImageData() {
     #expect(throws: ArtworkRepresentation.ArtworkRepresentationError.self) {
         try RemoteArtwork.representation(data: Data("not an image".utf8), size: CGSize(width: 64, height: 64))
@@ -210,10 +230,10 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
         queue: queue
     )
     var decoded = try JSONDecoder().decode(RemotePlaybackAttributes.self, from: JSONEncoder().encode(initial))
-    let expected = URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=1024")
-    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 1024) == expected)
+    let expected = URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512")
+    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 512) == expected)
     decoded.updateQueue(queue)
-    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 1024) == expected)
+    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 512) == expected)
 }
 
 @Test func queueLevelArtworkSurvivesDonationAndRefresh() throws {
@@ -232,12 +252,12 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
     )
     value = try JSONDecoder().decode(RemotePlaybackAttributes.self, from: JSONEncoder().encode(value))
     #expect(PlayerQueue(value.queue).current?
-        .artworkURL(server: server, pixels: 1024) ==
-        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=1024"))
+        .artworkURL(server: server, pixels: 512) ==
+        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512"))
     value.updateQueue(queue)
     #expect(PlayerQueue(value.queue).current?
-        .artworkURL(server: server, pixels: 1024) ==
-        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=1024"))
+        .artworkURL(server: server, pixels: 512) ==
+        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512"))
 }
 
 /// iOS keeps the extension off the local network, so the app shares the artwork it fetched.
@@ -305,9 +325,10 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
         addresses: [ServerAddress("http://192.168.1.10:8095"), ServerAddress("https://music.example.com/ma")],
         player: Player(remotePlayer), queue: PlayerQueue(base.queue)
     )
-    let onServer = try #require(URL(string: "http://192.168.1.10:8095/imageproxy/art?size=1024"))
+    let onServer = try #require(URL(string: "http://192.168.1.10:8095/imageproxy/art?size=512"))
     #expect(value.artworkSources(for: onServer).map(\.absoluteString) == [
-        "https://music.example.com/ma/imageproxy/art?size=1024", "http://192.168.1.10:8095/imageproxy/art?size=1024",
+        "https://music.example.com/ma/imageproxy/art?size=512&fmt=jpeg",
+        "http://192.168.1.10:8095/imageproxy/art?size=512&fmt=jpeg",
     ])
     let elsewhere = try #require(URL(string: "https://images.example.com/art"))
     #expect(value.artworkSources(for: elsewhere) == [elsewhere])
@@ -613,16 +634,16 @@ private actor ArtworkFetcher {
     let initial = RemotePlaybackAttributes(server: server, player: Player(remotePlayer), queue: queue)
     let api = PlaybackAPI(queue: queue.raw)
     let image = try #require(Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA4AAAAvAUAAAAcQEf0PRET/Aw=="))
-    let expected = try #require(URL(string: "http://127.0.0.1:8095/imageproxy/\(imageID)?size=1024"))
+    let expected = try #require(URL(string: "http://127.0.0.1:8095/imageproxy/\(imageID)?size=512"))
     let session = RemotePlaybackSession(attributes: initial, api: api, readToken: { _ in "test-token" }, fetchArtwork: {
-        #expect($0 == expected)
+        #expect($0.absoluteString == expected.absoluteString + "&fmt=jpeg")
         return image
     })
     try await session.playback("pause")
     try await waitForPublication { session.content?.artwork != nil }
     #expect(session.content?.artwork?.id == expected.absoluteString)
     #expect(PlayerQueue(session.attributes.queue).current?.name == "Sendspin Track")
-    #expect(PlayerQueue(session.attributes.queue).current?.artworkURL(server: server, pixels: 1024) == expected)
+    #expect(PlayerQueue(session.attributes.queue).current?.artworkURL(server: server, pixels: 512) == expected)
 }
 
 @MainActor @Test func remotePrimaryWaitsForForegroundAndPlayerChangesEndOldSession() async throws {

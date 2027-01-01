@@ -415,7 +415,7 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
                         try await Task.sleep(for: .seconds(attempt))
                     }
                     let data = try await Self.firstArtwork(from: sources, fetch: fetchArtwork)
-                    _ = try RemoteArtwork.representation(data: data, size: CGSize(width: 512, height: 512))
+                    _ = try RemoteArtwork.representation(data: data, size: CGSize(width: 64, height: 64))
                     try Task.checkCancellation()
                     guard let self, artworkURL == url else { return }
                     RemoteDiagnostics.log("artwork loaded bytes=\(data.count) host=\(url.host() ?? "-")")
@@ -478,7 +478,7 @@ enum RemoteArtwork {
             let request = "\(Int(clamping: Int64(size.width.isFinite ? size.width : 0)))"
             do {
                 let result = try representation(data: data, size: size)
-                RemoteArtworkLog.add("size \(request) sent")
+                RemoteArtworkLog.add("size \(request) sent, \(data.count / 1024) KB")
                 return result
             } catch {
                 RemoteArtworkLog.add("size \(request) failed")
@@ -487,18 +487,33 @@ enum RemoteArtwork {
         }
     }
 
-    nonisolated static func representation(data: Data, size: CGSize) throws -> ArtworkRepresentation {
-        // Normalize to JPEG for NowPlaying compatibility, after resolving queue artwork
-        // and fetching it successfully. Conversion alone cannot repair missing metadata.
-        let requestedSize = max(size.width, size.height)
-        let pixelSize = requestedSize.isFinite && requestedSize > 0 ? min(requestedSize, 2048) : 1024
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: pixelSize,
-              ] as CFDictionary)
-        else {
+    /// The system allows this process very little memory: another app measured about 2 MB to spare.
+    /// Decoding a cover at the Lock Screen's enlarged size exceeds that and ends the process without
+    /// an error, so JPEG data goes to the system as it is. The app and the server both supply it.
+    nonisolated static func representation(
+        data: Data,
+        size: CGSize,
+        availableMemory: Int = RemoteArtwork.availableMemory
+    ) throws -> ArtworkRepresentation {
+        if data.starts(with: [0xFF, 0xD8, 0xFF]), data.count <= largestPassedThrough {
+            return try ArtworkRepresentation(data: data)
+        }
+        // Other images, such as a station's PNG logo, need converting: NowPlaying accepts only JPEG.
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, options),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              // Missing artwork is better than ending the process, which also handles the controls.
+              width.multipliedReportingOverflow(by: height).overflow == false,
+              width * height < availableMemory / 8
+        else { throw ArtworkRepresentation.ArtworkRepresentationError.noRepresentationAvailable }
+        let requested = max(size.width, size.height)
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: requested.isFinite && requested > 0 ? min(requested, 512) : 512,
+        ] as CFDictionary) else {
             throw ArtworkRepresentation.ArtworkRepresentationError.noRepresentationAvailable
         }
         let encoded = NSMutableData()
@@ -509,7 +524,7 @@ enum RemoteArtwork {
         CGImageDestinationAddImage(
             destination,
             image,
-            [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary
+            [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary
         )
         guard CGImageDestinationFinalize(destination) else {
             throw ArtworkRepresentation.ArtworkRepresentationError.noRepresentationAvailable
@@ -517,13 +532,28 @@ enum RemoteArtwork {
         return try ArtworkRepresentation(data: encoded as Data)
     }
 
+    private static let largestPassedThrough = 400_000
+
+    nonisolated static var availableMemory: Int {
+        #if targetEnvironment(simulator)
+            .max
+        #else
+            os_proc_available_memory()
+        #endif
+    }
+
     nonisolated static func fetch(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
-        let (data, response) = try await URLSession.shared.data(for: request)
+        // To disk first, so an oversized image never reaches memory.
+        let (file, response) = try await URLSession.shared.download(for: request)
+        defer { try? FileManager.default.removeItem(at: file) }
         guard let response = response as? HTTPURLResponse, (200 ..< 300).contains(response.statusCode) else {
             throw URLError(.badServerResponse)
         }
-        return data
+        guard try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 <= 1_000_000 else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        return try Data(contentsOf: file)
     }
 }

@@ -64,6 +64,9 @@
     /// Artwork the app fetched for the current song and its neighbors, so the extension has it the
     /// moment the song changes, even while iOS has suspended the app.
     enum SharedArtwork {
+        /// Sharp enough enlarged, and small enough to pass through the extension as JPEG data.
+        static let pixels = 640
+
         private static let prefix = "artwork|"
 
         /// `id` is the artwork URL, which identifies the image.
