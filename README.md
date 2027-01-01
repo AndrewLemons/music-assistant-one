@@ -44,7 +44,7 @@ Library results load progressively with server-side filtering and sorting. Searc
 - Speaker grouping, volume, queue controls, native Mac navigation, adaptive iPhone/iPad views, and system media controls.
 - The iOS 27 remote media extension supplements local playback integration; physical-device behavior still requires release validation.
 
-Older Sendspin protocols, Home Assistant ingress login, cloud WebRTC access, and dedicated CarPlay browsing are not supported. MusicKit is not used; Music Assistant owns provider access. Independent audio uses an optional custom provider, currently targeting Music Assistant 2.11.3. It ships as a [drop-in server image](ServerCompanion/README.md#install-on-a-docker-server) that replaces the official one; live-provider acceptance is separate from compiling the app.
+Older Sendspin protocols, Home Assistant ingress login, and cloud WebRTC access are not supported. The CarPlay app is built in but appears in cars only once Apple approves the entitlement; see [CarPlay](docs/CARPLAY.md). MusicKit is not used; Music Assistant owns provider access. Independent audio uses an optional custom provider, currently targeting Music Assistant 2.11.3. It ships as a [drop-in server image](ServerCompanion/README.md#install-on-a-docker-server) that replaces the official one; live-provider acceptance is separate from compiling the app.
 
 ## Development
 

@@ -297,6 +297,9 @@ final class SystemMedia {
                 }
                 (remotePublisher as? RemotePlaybackPublisher)?.update(nil)
             }
+            // Signing out erases what was shared, so share it again next time.
+            sharedArtworkTask?.task.cancel(); sharedArtworkTask = nil
+            sharedArtworkID = nil
         #endif
         clearLocal()
     }

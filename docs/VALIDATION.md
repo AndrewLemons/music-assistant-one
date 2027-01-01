@@ -153,6 +153,11 @@ Validated on a physical iPhone 17 (iOS 27) against a live Music Assistant 2.10.9
 - The audible seek probe (`scripts/playback-research/seek-accuracy`) measures decoded audio, not the reported clock: native FLAC hit 2 of 5 targets, FLAC in MP4 all 5.
 - Open: on iOS 27, Lock Screen artwork and controls for a remote Sendspin player failed on device (title only; commands did nothing). Addressed on January 1, 2027, below; not yet confirmed on a device. Not revalidated: AirPlay routes, interruption recovery (calls, Siri), and long drives with real cellular dead zones.
 
+## CarPlay (January 1, 2027)
+
+- The controller ran inside the app on the iPhone 18 Pro simulator with a stand-in for the car's interface, against the review server: all four tabs, covers, album, artist and song lists, Play and Shuffle, Playing Next, and the five-page depth limit. With no connection, each tab explained what still works.
+- **Open:** how it looks on a car's screen, steering-wheel and knob input, and launching without the iPhone window. They need the simulator's CarPlay display or, once Apple approves the entitlement, a car.
+
 ## Sign-in, addresses, and remote artwork (January 1, 2027)
 
 Exercised on iPhone 18 Pro and iPad Pro simulators against the seeded Music Assistant 2.11.3 review server.

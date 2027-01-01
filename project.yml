@@ -44,7 +44,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(ONE_BUNDLE_ID)
         PRODUCT_NAME: Music Assistant One
         INFOPLIST_FILE: App/Resources/Info.plist
-        'CODE_SIGN_ENTITLEMENTS[sdk=iphone*]': App/Resources/RemotePlayback.entitlements
+        # The simulator needs no approval for CarPlay; devices do. See docs/CARPLAY.md.
+        'CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]': $(ONE_IOS_ENTITLEMENTS)
+        'CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]': App/Resources/CarPlay.entitlements
         'CODE_SIGN_ENTITLEMENTS[sdk=macosx*]': App/Resources/MusicAssistantOne.entitlements
         'ENABLE_HARDENED_RUNTIME[sdk=macosx*]': YES
         TARGETED_DEVICE_FAMILY: '1,2'

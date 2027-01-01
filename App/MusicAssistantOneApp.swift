@@ -5,7 +5,7 @@ struct MusicAssistantOneApp: App {
     #if os(iOS)
         @UIApplicationDelegateAdaptor(DownloadAppDelegate.self) private var appDelegate
     #endif
-    @State private var model = AppModel()
+    private let model = AppModel.shared
     var body: some Scene {
         WindowGroup {
             RootView()

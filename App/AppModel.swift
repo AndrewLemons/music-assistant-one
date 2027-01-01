@@ -8,6 +8,9 @@ import Observation
 
 @MainActor @Observable
 final class AppModel {
+    /// One model for every window and CarPlay, which can run without any window.
+    static let shared = AppModel()
+
     enum Connection: Equatable { case disconnected, connecting, connected, reconnecting }
     var connection: Connection = .disconnected {
         didSet { deviceAudio.online = connection == .connected }
@@ -181,7 +184,7 @@ final class AppModel {
     }
 
     func start() async {
-        guard eventTask == nil else { return }
+        guard systemMedia == nil else { return }
         systemMedia = SystemMedia(model: self)
         configureTransport()
         deviceAudio.onChange = { [weak self] in self?.systemMedia?.update() }
@@ -778,6 +781,19 @@ final class AppModel {
             queueItems,
             currentID: queue?.raw["current_item"]["queue_item_id"].string,
             currentIndex: queue?.raw["current_index"].double.map(Int.init)
+        )
+    }
+
+    /// What plays next on this device, whichever player is selected.
+    var localUpcomingItems: [QueueEntry] {
+        guard usesIndependentPlayback, deviceAudio.state.current != nil else {
+            return isDeviceSelected ? upcomingQueueItems : []
+        }
+        let snapshot = deviceAudio.snapshot
+        return QueueOrder.upcoming(
+            deviceAudio.state.entries.map(\.queueEntry),
+            currentID: snapshot.raw["current_item"]["queue_item_id"].string,
+            currentIndex: snapshot.raw["current_index"].double.map(Int.init)
         )
     }
 
