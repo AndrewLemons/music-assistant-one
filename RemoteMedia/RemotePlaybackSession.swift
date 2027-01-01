@@ -99,7 +99,8 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
     private var refreshTask: Task<Void, Never>?
     private var artworkTask: Task<Void, Never>?
     private var artworkURL: URL?
-    private var artworkData: Data?
+    /// Kept for as long as the song shows, so the system sees the same artwork on every read.
+    private var artwork: Artwork?
     private let fetchArtwork: @Sendable (URL) async throws -> Data
     private let sharedArtwork: (String) -> Data?
     private let relay: (RemoteCommand) async -> Bool
@@ -151,7 +152,8 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
             .log(
                 "update received newer=\(attributes.timestamp >= self.attributes.timestamp) item=\(PlayerQueue(attributes.queue).current?.name ?? "none")"
             )
-        guard attributes.id == id, attributes.timestamp >= self.attributes.timestamp else { return }
+        guard attributes.id == id, attributes.timestamp >= self.attributes.timestamp,
+              !attributes.continues(self.attributes) else { return }
         self.attributes = attributes
         loadArtwork()
     }
@@ -166,13 +168,6 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
 
     var content: (any MediaContentRepresentable)? {
         guard let item = queue.current else { return nil }
-        let artwork: Artwork? = if let artworkData, let artworkURL {
-            Artwork(id: artworkURL.absoluteString) { @Sendable size in
-                try RemoteArtwork.representation(data: artworkData, size: size)
-            }
-        } else {
-            nil
-        }
         return GenericContent(
             id: item.id,
             title: item.name,
@@ -380,8 +375,12 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
             args: ["player_id": .string(target.id)]
         )
         lastContact = .now
-        attributes.updatePlayer(target)
-        attributes.updateQueue(PlayerQueue(result))
+        var latest = attributes
+        latest.updatePlayer(target)
+        latest.updateQueue(PlayerQueue(result))
+        if !latest.continues(attributes) {
+            attributes = latest
+        }
         RemoteDiagnostics
             .log(
                 "refreshed target=\(target.id) state=\(queue.raw["state"].string ?? "-") item=\(queue.current?.name ?? "none") supports play=\(player.supports("play", queue: queue)) next=\(player.supports("next", queue: queue))"
@@ -392,19 +391,19 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
     private func loadArtwork() {
         let url = attributes.artworkURL
         // The app shares artwork before the song needs it, and says so when it arrives later.
-        if let url, url != artworkURL || (artworkData == nil && attributes.sharedArtworkID == url.absoluteString),
+        if let url, url != artworkURL || (artwork == nil && attributes.sharedArtworkID == url.absoluteString),
            let data = sharedArtwork(url.absoluteString)
         {
             RemoteDiagnostics.log("artwork shared bytes=\(data.count)")
             artworkTask?.cancel(); artworkTask = nil
-            artworkURL = url; artworkData = data
+            artworkURL = url; artwork = RemoteArtwork.artwork(id: url, data: data)
             return
         }
-        guard url != artworkURL || (artworkData == nil && artworkTask == nil) else { return }
+        guard url != artworkURL || (artwork == nil && artworkTask == nil) else { return }
         RemoteDiagnostics.log("artwork requested host=\(url?.host() ?? "none")")
         artworkTask?.cancel()
         artworkURL = url
-        artworkData = nil
+        artwork = nil
         guard let url else { artworkTask = nil; return }
         let sources = attributes.artworkSources(for: url)
         // Publish artwork only after fetching and validating it. A transient network failure
@@ -420,11 +419,12 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
                     try Task.checkCancellation()
                     guard let self, artworkURL == url else { return }
                     RemoteDiagnostics.log("artwork loaded bytes=\(data.count) host=\(url.host() ?? "-")")
-                    artworkData = data
+                    artwork = RemoteArtwork.artwork(id: url, data: data)
                     artworkTask = nil
                     return
                 } catch {
                     guard !Task.isCancelled else { return }
+                    RemoteArtworkLog.add("download failed (\((error as NSError).code))")
                     RemoteDiagnostics.log("artwork attempt \(attempt) failed host=\(url.host() ?? "-"): \(error)")
                     if attempt == 2 {
                         Logger(subsystem: "com.lemonyclick.music-assistant-one", category: "RemoteArtwork")
@@ -473,6 +473,20 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
 }
 
 enum RemoteArtwork {
+    nonisolated static func artwork(id: URL, data: Data) -> Artwork {
+        Artwork(id: id.absoluteString) { @Sendable size in
+            let request = "\(Int(clamping: Int64(size.width.isFinite ? size.width : 0)))"
+            do {
+                let result = try representation(data: data, size: size)
+                RemoteArtworkLog.add("size \(request) sent")
+                return result
+            } catch {
+                RemoteArtworkLog.add("size \(request) failed")
+                throw error
+            }
+        }
+    }
+
     nonisolated static func representation(data: Data, size: CGSize) throws -> ArtworkRepresentation {
         // Normalize to JPEG for NowPlaying compatibility, after resolving queue artwork
         // and fetching it successfully. Conversion alone cannot repair missing metadata.

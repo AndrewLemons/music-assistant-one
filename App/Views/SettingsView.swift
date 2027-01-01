@@ -120,6 +120,16 @@ private struct ServerSection: View {
                 }
                 .accessibilityElement(children: .combine)
                 .onChange(of: scenePhase) { self.report = .load() }
+                .contextMenu {
+                    Button("Copy Details", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = """
+                        Music Assistant One \(AppInfo.version)
+                        Command: \(report.outcome.rawValue) \(report.date.formatted(.iso8601))
+                        Artwork (UTC):
+                        \(RemoteArtworkLog.load())
+                        """
+                    }
+                }
             }
         }
 

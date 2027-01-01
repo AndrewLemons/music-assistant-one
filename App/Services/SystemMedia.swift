@@ -284,7 +284,7 @@ final class SystemMedia {
                     let image = await ArtworkLoader.shared.image(url, pixels: pixels)
                     guard !Task.isCancelled else { return }
                     let saved = await Task.detached {
-                        image.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }
+                        image.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }
                             .map { SharedArtwork.save($0, id: id) } ?? false
                     }.value
                     guard !Task.isCancelled, let self else { return }

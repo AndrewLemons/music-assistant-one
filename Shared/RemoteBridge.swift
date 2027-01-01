@@ -136,6 +136,25 @@
         }
     }
 
+    /// The system's latest requests for Lock Screen artwork, to copy from Settings into a bug
+    /// report. Sizes, times, and error codes only: no songs or addresses.
+    enum RemoteArtworkLog {
+        private static let value = RemoteSharedValue(name: "requests")
+        private static let queue = DispatchQueue(label: "one.remote-artwork-log")
+
+        static func add(_ entry: String) {
+            let line = Date.now.formatted(.iso8601.time(includingFractionalSeconds: false)) + " " + entry
+            queue.async {
+                let lines = load().split(separator: "\n").map(String.init).suffix(19) + [line]
+                value.write(Data(lines.joined(separator: "\n").utf8))
+            }
+        }
+
+        static func load() -> String {
+            value.read().map { String(decoding: $0, as: UTF8.self) } ?? ""
+        }
+    }
+
     /// Carries commands from the extension to the running app. The command itself travels through
     /// the Keychain group, so another app can't forge one; Darwin notifications only signal it.
     enum RemoteCommandRelay {

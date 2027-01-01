@@ -31,6 +31,7 @@
         private let isForeground: () -> Bool
         private let retryDelay: Duration
         private var requestedPrimary = false
+        private var published: RemotePlaybackAttributes?
         private var recoveredSessions = false
         private let logger = Logger(subsystem: "com.lemonyclick.music-assistant-one", category: "RemotePlayback")
 
@@ -75,13 +76,19 @@
                     if let session, session.id != target?.id {
                         try await session.end()
                         self.session = nil
+                        published = nil
                         requestedPrimary = false
                     }
                     if let target {
                         if let session {
-                            try await session.update(target)
+                            if published.map({ target.continues($0) }) != true {
+                                published = nil
+                                try await session.update(target)
+                                published = target
+                            }
                         } else if PlayerQueue(target.queue).current != nil {
                             session = try await start(target)
+                            published = target
                             PlaybackDiagnostics.log("remote session started player=\(target.playerID)")
                         }
                         if currentRevision == revision, isForeground(),
