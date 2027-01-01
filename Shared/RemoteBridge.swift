@@ -87,6 +87,39 @@
         }
     }
 
+    /// How the latest Lock Screen command went. The system shows no reason when one fails, so
+    /// Settings does.
+    struct RemoteControlReport: Codable, Sendable, Equatable {
+        enum Outcome: String, Codable, Sendable {
+            /// The running app sent it.
+            case app
+            /// The extension sent it to the server.
+            case server
+            /// iOS kept the extension off the local network while the app was suspended.
+            case localNetworkDenied
+            case unreachable
+            case signedOut
+            case rejected
+
+            var succeeded: Bool {
+                self == .app || self == .server
+            }
+        }
+
+        private static let value = RemoteSharedValue(name: "last-command")
+        var outcome: Outcome
+        var date = Date.now
+
+        static func load() -> Self? {
+            value.read().flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
+        }
+
+        func save() {
+            guard let data = try? JSONEncoder().encode(self) else { return }
+            Self.value.write(data)
+        }
+    }
+
     /// Carries commands from the extension to the running app. The command itself travels through
     /// the Keychain group, so another app can't forge one; Darwin notifications only signal it.
     enum RemoteCommandRelay {
@@ -109,7 +142,12 @@
                 continuation.yield(false); continuation.finish()
             }
             defer { expiry.cancel() }
-            return await receipts.first { _ in true } ?? false
+            let taken = await receipts.first { _ in true } ?? false
+            if !taken {
+                // The extension now sends it itself. An app that wakes later must not repeat it.
+                value.write(Data())
+            }
+            return taken
         }
 
         /// App: receives commands while it runs, each once.

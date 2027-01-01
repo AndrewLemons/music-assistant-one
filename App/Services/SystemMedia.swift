@@ -23,6 +23,8 @@ final class SystemMedia {
     #if os(iOS)
         private var remotePublisher: AnyObject?
         private var commandReceiver: Int32?
+        private var showsRemotePlayback = false
+        private var backgroundTask = UIBackgroundTaskIdentifier.invalid
         private var sharedArtworkID: String?
         private var sharedArtworkTask: (id: String, task: Task<Void, Never>)?
     #endif
@@ -51,6 +53,16 @@ final class SystemMedia {
         clear()
         #if os(iOS)
             commandReceiver = RemoteCommandRelay.receive { [weak self] in self?.run($0) ?? false }
+            observers.append(NotificationCenter.default.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.beginBackgroundControl() }
+            })
+            observers.append(NotificationCenter.default.addObserver(
+                forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.endBackgroundControl() }
+            })
             observers.append(NotificationCenter.default.addObserver(
                 forName: AVAudioSession.interruptionNotification,
                 object: nil,
@@ -153,12 +165,15 @@ final class SystemMedia {
                         shareArtwork(of: item, as: attributes.artworkURL?.absoluteString)
                         attributes.sharedArtworkID = sharedArtworkID
                         publisher?.update(attributes)
+                        showsRemotePlayback = true
                     } else {
                         publisher?.update(nil)
+                        showsRemotePlayback = false
                     }
                     return
                 }
                 publisher?.update(nil)
+                showsRemotePlayback = false
             }
             // iOS 26 needs an actual local audio session to own the system controls.
             guard playsLocally else { clearLocal(); return }
@@ -211,6 +226,21 @@ final class SystemMedia {
     }
 
     #if os(iOS)
+        /// iOS suspends the app seconds after it leaves the screen. Asking for the time iOS allows
+        /// keeps a speaker's Lock Screen controls and song current a little longer.
+        private func beginBackgroundControl() {
+            guard showsRemotePlayback, backgroundTask == .invalid else { return }
+            backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Speaker controls") { [weak self] in
+                MainActor.assumeIsolated { self?.endBackgroundControl() }
+            }
+        }
+
+        private func endBackgroundControl() {
+            guard backgroundTask != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
+
         /// A Lock Screen command for the speaker shown there. Returns whether it will run.
         private func run(_ command: RemoteCommand) -> Bool {
             guard let model, model.connection == .connected, !controlsLocalPlayback,
@@ -297,6 +327,7 @@ final class SystemMedia {
                 }
                 (remotePublisher as? RemotePlaybackPublisher)?.update(nil)
             }
+            showsRemotePlayback = false
             // Signing out erases what was shared, so share it again next time.
             sharedArtworkTask?.task.cancel(); sharedArtworkTask = nil
             sharedArtworkID = nil

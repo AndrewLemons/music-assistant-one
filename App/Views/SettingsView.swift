@@ -103,6 +103,41 @@ private struct ServerSection: View {
     }
 }
 
+#if os(iOS)
+    /// How the latest Lock Screen command for a speaker went, and what to do when it failed.
+    private struct SpeakerControlStatus: View {
+        @Environment(\.scenePhase) private var scenePhase
+        @State private var report = RemoteControlReport.load()
+
+        var body: some View {
+            if let report {
+                VStack(alignment: .leading, spacing: 4) {
+                    LabeledContent("Lock Screen Controls", value: report.outcome.succeeded ? "Working" : "Not Working")
+                    Text(
+                        "\(explanation(report.outcome)) Last used \(report.date, format: .relative(presentation: .named))."
+                    )
+                    .font(.footnote).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .onChange(of: scenePhase) { self.report = .load() }
+            }
+        }
+
+        private func explanation(_ outcome: RemoteControlReport.Outcome) -> String {
+            switch outcome {
+            case .app: "This app sent the command to your speaker."
+            case .server: "The command went straight to your server."
+            case .localNetworkDenied:
+                "iOS paused the app and kept its controls off your home network. Add an Away Address, such as a VPN or public address, to fix this."
+            case .unreachable:
+                "The controls couldn’t reach your server while the app was paused. An Away Address can help."
+            case .signedOut: "The controls couldn’t use your sign-in. Sign in again to fix this."
+            case .rejected: "Your server didn’t accept the command."
+            }
+        }
+    }
+#endif
+
 /// Address, version, and connection controls for the signed-in server. Presentations belong to
 /// one row: in a form, a modifier on the group applies to every row and presents more than once.
 private struct ServerDetails: View {
@@ -129,6 +164,9 @@ private struct ServerDetails: View {
             LabeledContent("Version", value: model.serverVersion)
         }
         LabeledContent("Status") { ConnectionStatus() }
+        #if os(iOS)
+            SpeakerControlStatus()
+        #endif
         if model.needsSignIn {
             Text("Your sign-in expired. Downloads still play.").font(.footnote).foregroundStyle(.secondary)
             Button("Sign In…") { signingIn = true }

@@ -52,6 +52,30 @@ enum RemoteDiagnostics {
     }
 }
 
+/// Whether iOS keeps this process off the local network. A failed request alone doesn't say.
+enum LocalNetworkAccess {
+    static func isDenied(to server: ServerAddress) async -> Bool {
+        guard let host = server.baseURL.host(),
+              let port = NWEndpoint.Port(rawValue: UInt16(server.baseURL.port ?? 443)) else { return false }
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
+        let (results, continuation) = AsyncStream.makeStream(of: Bool.self)
+        connection.stateUpdateHandler = { [weak connection] state in
+            switch state {
+            case .ready, .failed, .cancelled: continuation.yield(false)
+            case .waiting: continuation.yield(connection?.currentPath?.unsatisfiedReason == .localNetworkDenied)
+            default: break
+            }
+        }
+        connection.start(queue: .global())
+        let expiry = Task {
+            try? await Task.sleep(for: .seconds(2))
+            continuation.yield(false)
+        }
+        defer { expiry.cancel(); connection.cancel() }
+        return await results.first { _ in true } ?? false
+    }
+}
+
 protocol RemotePlaybackAPI: Sendable {
     var events: AsyncStream<JSONValue> { get }
     func connect(server: ServerAddress, token: String, serverID: String?) async throws -> JSONValue
@@ -69,6 +93,7 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
     private let api: any RemotePlaybackAPI
     private let readToken: (ServerAddress) throws -> String?
     private var connected = false
+    private var lastContact = Date.distantPast
     private var connectionTask: Task<Void, any Error>?
     private var eventTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
@@ -78,6 +103,8 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
     private let fetchArtwork: @Sendable (URL) async throws -> Data
     private let sharedArtwork: (String) -> Data?
     private let relay: (RemoteCommand) async -> Bool
+    private let report: (RemoteControlReport.Outcome) -> Void
+    private let localNetworkDenied: @Sendable (ServerAddress) async -> Bool
 
     init(
         attributes: RemotePlaybackAttributes,
@@ -85,13 +112,17 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
         readToken: @escaping (ServerAddress) throws -> String? = CredentialStore.token,
         fetchArtwork: @escaping @Sendable (URL) async throws -> Data = RemoteArtwork.fetch,
         sharedArtwork: @escaping (String) -> Data? = SharedArtwork.load,
-        relay: @escaping (RemoteCommand) async -> Bool = { await RemoteCommandRelay.send($0) }
+        relay: @escaping (RemoteCommand) async -> Bool = { await RemoteCommandRelay.send($0) },
+        report: @escaping (RemoteControlReport.Outcome) -> Void = { RemoteControlReport(outcome: $0).save() },
+        localNetworkDenied: @escaping @Sendable (ServerAddress) async -> Bool = LocalNetworkAccess.isDenied
     ) {
         self.api = api
         self.readToken = readToken
         self.fetchArtwork = fetchArtwork
         self.sharedArtwork = sharedArtwork
         self.relay = relay
+        self.report = report
+        self.localNetworkDenied = localNetworkDenied
         id = attributes.id
         self.attributes = attributes
         RemoteDiagnostics.probeNetwork()
@@ -229,8 +260,9 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
         if try await relayed(.playback("toggle"), supported: supported) {
             return
         }
-        try await refreshForCommand()
-        try await playback(queue.isPlaying ? "pause" : "play")
+        try await direct {
+            try await self.sendPlayback(self.queue.isPlaying ? "pause" : "play")
+        }
     }
 
     func playback(_ command: String) async throws {
@@ -238,12 +270,14 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
         if try await relayed(.playback(command), supported: player.supports(command, queue: queue)) {
             return
         }
-        try await refreshForCommand()
+        try await direct { try await self.sendPlayback(command) }
+    }
+
+    private func sendPlayback(_ command: String) async throws {
         guard player.supports(command, queue: queue) else {
             throw MAError.message("This control is unavailable.")
         }
         _ = try await api.command("players/cmd/\(command)", args: ["player_id": .string(player.id)])
-        try await refresh()
     }
 
     func seek(to position: Double) async throws {
@@ -253,33 +287,76 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
             attributes.updateQueue(queue.receivingTime(position))
             return
         }
-        try await refreshForCommand()
-        guard position.isFinite, position >= 0, player.supports("seek", queue: queue) else {
-            throw MAError.message("This item does not support seeking.")
+        try await direct {
+            guard position.isFinite, position >= 0, self.player.supports("seek", queue: self.queue) else {
+                throw MAError.message("This item does not support seeking.")
+            }
+            _ = try await self.api.command("player_queues/seek", args: [
+                "queue_id": .string(self.queue.id),
+                "position": .number(min(position, self.queue.duration).rounded()),
+            ])
         }
-        _ = try await api.command("player_queues/seek", args: [
-            "queue_id": .string(queue.id),
-            "position": .number(min(position, queue.duration).rounded()),
-        ])
-        try await refresh()
     }
 
-    /// Runs a command in the app when only the app can reach the server. The app publishes the
+    /// Runs a command in the app while this process has no connection of its own. Any address can
+    /// lead to the local network, which iOS may keep from the extension. The app publishes the
     /// result to this session.
     private func relayed(_ action: RemoteCommand.Action, supported: Bool) async throws -> Bool {
-        guard !connected, supported, attributes.addresses.allSatisfy(\.isLocalNetwork) else { return false }
+        guard !connected, supported else { return false }
         let taken = await relay(RemoteCommand(action: action, playerID: attributes.playerID))
         RemoteDiagnostics.log("relay taken=\(taken)")
+        if taken {
+            report(.app)
+        }
         return taken
     }
 
+    /// Sends a command from this process, after loading the speaker's current state.
+    private func direct(_ send: () async throws -> Void) async throws {
+        do {
+            try await refreshForCommand()
+            try await send()
+        } catch {
+            await reportFailure(error)
+            throw error
+        }
+        report(.server)
+        // The command already ran; a failed refresh must not report it as failed.
+        scheduleRefresh()
+    }
+
     private func refreshForCommand() async throws {
-        do { try await refresh() } catch let error as URLError
-            where attributes.addresses.allSatisfy(\.isLocalNetwork) && error.code != .cancelled
-        {
-            throw MAError.message(
-                "Open Music Assistant One to control this speaker, or add an away address in its settings."
-            )
+        // The system suspends this process between commands, which can leave a dead connection
+        // that still looks open. Waiting for it to time out would make a command feel broken.
+        if connected, abs(lastContact.timeIntervalSinceNow) > 15 {
+            await reset()
+        }
+        let wasConnected = connected
+        do { try await refresh() } catch {
+            // Nothing has been sent yet, so connecting again is safe.
+            guard wasConnected, !Task.isCancelled else { throw error }
+            await reset()
+            try await refresh()
+        }
+    }
+
+    private func reset() async {
+        await api.disconnect()
+        connected = false
+    }
+
+    private func reportFailure(_ error: any Error) async {
+        guard !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
+        guard let server = attributes.addresses.first(where: \.isLocalNetwork) ?? attributes.addresses.first,
+              (try? readToken(ServerAddress(attributes.serverURL.absoluteString))) ?? nil != nil
+        else { report(.signedOut); return }
+        if case MAError.signInRequired = error {
+            report(.signedOut); return
+        }
+        guard !connected else { report(.rejected); return }
+        report(.unreachable)
+        if await localNetworkDenied(server) {
+            report(.localNetworkDenied)
         }
     }
 
@@ -302,6 +379,7 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
             "player_queues/get_active_queue",
             args: ["player_id": .string(target.id)]
         )
+        lastContact = .now
         attributes.updatePlayer(target)
         attributes.updateQueue(PlayerQueue(result))
         RemoteDiagnostics
