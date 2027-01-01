@@ -53,9 +53,18 @@ public actor AudioFileStore {
     private let queueURL: URL
     public static let defaultCacheLimit: Int64 = 512 * 1024 * 1024
 
+    /// Before accounts were identified by the server, storage was named for the address and token.
+    /// Both can change, so those directories move to `ServerAccount.storageScope`.
     public static func scope(server: ServerAddress, account: String) -> String {
         SHA256.hash(data: Data((server.baseURL.absoluteString + "\n" + account).utf8))
             .map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Gives an existing directory its new name. Never replaces one that already exists.
+    public static func move(_ old: URL, to new: URL) throws {
+        let files = FileManager.default
+        guard old != new, files.fileExists(atPath: old.path), !files.fileExists(atPath: new.path) else { return }
+        try files.moveItem(at: old, to: new)
     }
 
     public init(directory: URL, cacheDirectory: URL) throws {

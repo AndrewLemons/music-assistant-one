@@ -39,7 +39,9 @@ def handle(conn):
         if not any(name.lower() == 'sec-websocket-key' for name in headers):
             path = request.decode().split(' ')[1]
             status, result = 200, {}
-            if headers.get('Authorization') != 'Bearer fixture-token':
+            if path.endswith('/info'):
+                result = {'server_id': 'test', 'name': 'Fixture', 'schema_version': 65}
+            elif headers.get('Authorization') != 'Bearer fixture-token':
                 status = 401
             elif 'missing/' in path:
                 status = 404
@@ -95,8 +97,8 @@ def handle(conn):
             ident, command = msg['message_id'], msg['command']
             if command == 'auth':
                 if msg['args']['token'] != 'fixture-token':
-                    send(conn, {'message_id': ident, 'error_code': 20, 'details': 'Invalid token'})
-                else: send(conn, {'message_id': ident, 'result': {'user': 'test'}})
+                    send(conn, {'message_id': ident, 'error_code': 23, 'details': 'Invalid or expired token'})
+                else: send(conn, {'message_id': ident, 'result': {'authenticated': True, 'user': {'user_id': 'listener'}}})
             elif command == 'fixture/playback':
                 args = msg['args']
                 owner = 'universal-sendspin' if args.get('linked', True) else args.get('player_id', 'speaker')

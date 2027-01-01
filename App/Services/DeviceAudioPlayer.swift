@@ -129,6 +129,13 @@ final class DeviceAudioPlayer {
         publish()
     }
 
+    /// A new token or server address for the same account. Playback and the queue continue.
+    func updateAccess(_ access: IndependentAudioClient) {
+        guard self.access != nil, self.access != access else { return }
+        self.access = access
+        rebuildUpcoming()
+    }
+
     /// `start` selects a song within `items`, so choosing a song in an album plays the album from there.
     /// Without it, playback starts at the first song, or a random one with shuffle.
     func insert(_ items: [MediaItem], option: String, start: Int? = nil) {

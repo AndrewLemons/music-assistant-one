@@ -153,6 +153,11 @@ func pausedQueueUsesServerResumePositionWhenPlayerClockResets(_ state: String) {
     #expect(!hidden.isVisiblePlaybackTarget(localPlayerID: "mac"))
     #expect(!hidden.isVisiblePlaybackTarget(localPlayerID: nil))
     #expect(hidden.isVisiblePlaybackTarget(localPlayerID: "phone"))
+    // Another device running this app is only connected while it is made available.
+    #expect(player([
+        "hide_in_ui": .bool(true), "private": .bool(true),
+        "device_info": .object(["manufacturer": .string("Music Assistant One")]),
+    ]).isVisiblePlaybackTarget(localPlayerID: "mac"))
     #expect(player(["hide_in_ui": .bool(false)]).isVisiblePlaybackTarget(localPlayerID: "mac"))
     #expect(!player(["enabled": .bool(false)]).isVisiblePlaybackTarget(localPlayerID: "phone"))
     #expect(player(["available": .bool(false)]).isVisiblePlaybackTarget(localPlayerID: nil))
@@ -306,4 +311,68 @@ func pausedQueueUsesServerResumePositionWhenPlayerClockResets(_ state: String) {
         Player(leader.raw.merging(["static_group_members": .array([.string("member")])])),
         member,
     ]))
+}
+
+@Test func artworkUsesTheFirstImageTheServerCanSend() throws {
+    let server = try ServerAddress("https://music.example.com")
+    let hex = String(repeating: "ab", count: 32)
+    let albumArt: JSONValue = .object(["metadata": .object(["images": .array([.object([
+        "type": .string("thumb"), "path": .string("cover.jpg"), "proxy_id": .string("album"),
+    ])])])])
+    // A file path only its provider can read must not hide the album's artwork.
+    let song = MediaItem(.object([
+        "image": .object(["type": .string("thumb"), "path": .string("Artist/Album/song.flac")]), "album": albumArt,
+    ]))
+    #expect(song.artworkURL(server: server)?.absoluteString == "https://music.example.com/imageproxy/album")
+    // Players report the server's own address, such as one inside Docker.
+    let external = MediaItem(.object(["image": .object([
+        "path": .string("http://172.17.0.2:8097/imageproxy/\(hex)?size=1024"),
+    ])]))
+    #expect(external.artworkURL(server: server, pixels: 200)?
+        .absoluteString == "https://music.example.com/imageproxy/\(hex)?size=256")
+    let station = MediaItem(.object(["image": .object(["path": .string("https://cdn.example.net/logo.png")])]))
+    #expect(station.artworkURL(server: server)?.absoluteString == "https://cdn.example.net/logo.png")
+}
+
+@Test func queueEntriesKeepTheirArtwork() {
+    let entry = QueueEntry(.object([
+        "queue_item_id": .string("1"), "image": .object(["proxy_id": .string("art")]),
+        "media_item": .object(["name": .string("Song")]),
+    ]))
+    #expect(entry.media.image["proxy_id"].string == "art")
+    #expect(entry.media.name == "Song")
+}
+
+@Test func speakerShowsWhatAnOutsideSourcePlays() throws {
+    let fields: [String: JSONValue] = [
+        "player_id": .string("kitchen"), "playback_state": .string("playing"), "active_source": .string("airplay"),
+        "source_list": .array([.object([
+            "id": .string("airplay"), "can_play_pause": .bool(true), "can_next_previous": .bool(false),
+            "can_seek": .bool(true),
+        ])]),
+        "current_media": .object([
+            "uri": .string("airplay"), "title": .string("Harbor Lights"), "artist": .string("The Lemon Trees"),
+            "image_url": .string("https://images.example/cover.jpg"), "duration": .number(40),
+            "elapsed_time": .number(3),
+        ]),
+    ]
+    let player = Player(.object(fields))
+    let playback = try #require(player.externalPlayback)
+    #expect(playback.isPlaying && playback.isExternal)
+    #expect(playback.current?.name == "Harbor Lights")
+    #expect(playback.current?.subtitle == "The Lemon Trees")
+    #expect(playback.current?.artworkURL(server: nil)?.absoluteString == "https://images.example/cover.jpg")
+    #expect(playback.duration == 40)
+    #expect(player.supports("pause", queue: playback))
+    #expect(!player.supports("next", queue: playback))
+    // The server's queue commands would change the speaker's own, idle queue.
+    #expect(!player.supports("seek", queue: playback))
+    #expect(!player.supports("shuffle", queue: playback))
+    // An update to that idle queue doesn't replace what is playing.
+    let update = JSONValue.object([
+        "event": .string("queue_updated"), "object_id": .string("kitchen"),
+        "data": .object(["queue_id": .string("kitchen"), "state": .string("idle")]),
+    ])
+    #expect(playback.applying(update) == nil)
+    #expect(Player(.object(fields).merging(["playback_state": .string("idle")])).externalPlayback == nil)
 }

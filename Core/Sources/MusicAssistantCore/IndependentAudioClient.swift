@@ -18,7 +18,7 @@ public struct ResolvedAudio: Sendable, Equatable {
 }
 
 /// Optional, versioned companion contract. Requests stay on the authenticated server origin.
-public struct IndependentAudioClient: Sendable {
+public struct IndependentAudioClient: Sendable, Equatable {
     public let server: ServerAddress
     private let token: String
     public init(server: ServerAddress, token: String) {

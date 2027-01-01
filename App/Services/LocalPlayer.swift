@@ -68,7 +68,7 @@ final class LocalPlayer {
                 identity: device.identity, name: "\(name) · Music Assistant One", roles: [.playerV1, .metadataV1],
                 deviceInfo: DeviceInfo(
                     productName: "Mobile Application",
-                    manufacturer: "Music Assistant One",
+                    manufacturer: Player.manufacturer,
                     softwareVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
                 ),
                 playerConfig: PlayerConfiguration(

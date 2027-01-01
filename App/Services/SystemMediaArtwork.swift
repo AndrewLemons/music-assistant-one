@@ -9,11 +9,11 @@ import MediaPlayer
 enum SystemMediaArtwork {
     /// MediaPlayer calls the synchronous provider on its own queue. Keep its
     /// construction outside MainActor so the closure never inherits UI isolation.
-    nonisolated static func make(data: Data) -> MPMediaItemArtwork? {
+    nonisolated static func make(image: CGImage) -> MPMediaItemArtwork {
         #if os(macOS)
-            guard let image = NSImage(data: data) else { return nil }
+            let image = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
         #else
-            guard let image = UIImage(data: data) else { return nil }
+            let image = UIImage(cgImage: image)
         #endif
         return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }

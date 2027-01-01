@@ -30,6 +30,7 @@ final class AudioDownloads: NSObject {
     private(set) var artworkURLs: [String: URL] = [:]
     private(set) var store: AudioFileStore?
     private(set) var scope: String?
+    private var account: ServerAccount?
     private var access: IndependentAudioClient?
     private var jobsURL: URL?
     private var tasks: [UUID: URLSessionDownloadTask] = [:]
@@ -69,14 +70,7 @@ final class AudioDownloads: NSObject {
         didSet {
             guard allowCellular != oldValue else { return }
             UserDefaults.standard.set(allowCellular, forKey: "downloadOverCellular")
-            for task in tasks.values {
-                task.cancel()
-            }
-            tasks = [:]
-            for index in jobs.indices where jobs[index].state == .downloading {
-                jobs[index].state = .queued
-            }
-            persistJobs()
+            restartTransfers()
             let old = session
             session = nil
             let revision = UUID(); sessionRevision = revision
@@ -156,11 +150,26 @@ final class AudioDownloads: NSObject {
         jobs.first { $0.media.uri == item.uri }
     }
 
-    func configure(server: ServerAddress, token: String) async throws {
-        // A token fingerprint isolates accounts without writing authentication material to disk.
-        let scope = AudioFileStore.scope(server: server, account: token)
+    /// Storage belongs to the account, so a new token or server address keeps it. Until the server
+    /// has identified the account once, storage from earlier versions stays under its old name.
+    static func storageScope(server: ServerAddress, token: String, account: ServerAccount?) -> String {
+        account?.storageScope ?? AudioFileStore.scope(server: server, account: token)
+    }
+
+    func configure(server: ServerAddress, token: String, account: ServerAccount? = nil) async throws {
+        let scope = Self.storageScope(server: server, token: token, account: account)
+        let previous = access
         access = IndependentAudioClient(server: server, token: token)
-        guard self.scope != scope else { return }
+        guard self.scope != scope else {
+            // Transfers that use the old address or token can't finish; start them again.
+            if previous != access {
+                restartTransfers()
+                resumeQueued()
+            }
+            return
+        }
+        // Storage opened under its old name, before the server identified this account.
+        let unidentified = self.account == nil ? self.scope : nil
         await close()
         access = IndependentAudioClient(server: server, token: token)
         let support = try FileManager.default.url(
@@ -176,11 +185,20 @@ final class AudioDownloads: NSObject {
             create: true
         )
         let directory = support.appendingPathComponent("MusicAssistantOne/Audio/" + scope)
-        store = try AudioFileStore(
-            directory: directory,
-            cacheDirectory: cache.appendingPathComponent("MusicAssistantOne/Audio/" + scope)
-        )
+        let cacheDirectory = cache.appendingPathComponent("MusicAssistantOne/Audio/" + scope)
+        if account != nil {
+            let current = AudioFileStore.scope(server: server, account: token)
+            for old in [unidentified, current].compactMap(\.self) {
+                try AudioFileStore.move(support.appendingPathComponent("MusicAssistantOne/Audio/" + old), to: directory)
+                try AudioFileStore.move(
+                    cache.appendingPathComponent("MusicAssistantOne/Audio/" + old),
+                    to: cacheDirectory
+                )
+            }
+        }
+        store = try AudioFileStore(directory: directory, cacheDirectory: cacheDirectory)
         self.scope = scope
+        self.account = account
         jobsURL = directory.appendingPathComponent("downloads.json")
         if let jobsURL, FileManager.default.fileExists(atPath: jobsURL.path) {
             do { jobs = try JSONDecoder().decode([AudioDownload].self, from: Data(contentsOf: jobsURL)) }
@@ -210,9 +228,20 @@ final class AudioDownloads: NSObject {
         persistJobs(); resumeQueued()
     }
 
+    private func restartTransfers() {
+        for task in tasks.values {
+            task.cancel()
+        }
+        tasks = [:]
+        for index in jobs.indices where jobs[index].state == .downloading {
+            jobs[index].state = .queued
+        }
+        persistJobs()
+    }
+
     func close() async {
         sessionRevision = UUID()
-        scope = nil; protectedWindow = []
+        scope = nil; account = nil; protectedWindow = []
         await sessionReplacementTask?.value
         sessionReplacementTask = nil
         for task in cacheTasks.values {
@@ -559,10 +588,8 @@ final class AudioDownloads: NSObject {
 
     func handleBackgroundEvents(completion: @escaping () -> Void) async {
         backgroundCompletion = completion
-        if session == nil, let saved = UserDefaults.standard.string(forKey: "serverAddress"),
-           let server = try? ServerAddress(saved), let token = try? CredentialStore.token(for: server)
-        {
-            do { try await configure(server: server, token: token) }
+        if session == nil, let saved = SavedServer.load(), let token = try? CredentialStore.token(for: saved.address) {
+            do { try await configure(server: saved.address, token: token, account: saved.account) }
             catch { self.error = error.localizedDescription }
         }
         if session == nil {

@@ -38,6 +38,11 @@ public struct MediaItem: Identifiable, Sendable, Equatable {
         raw["favorite"].bool == true
     }
 
+    /// Playing from outside Music Assistant, so there is nothing to open, save, or download.
+    public var isExternal: Bool {
+        raw["external"].bool == true
+    }
+
     public var isEditablePlaylist: Bool {
         kind == "playlist" && provider == "library" && raw["is_editable"].bool == true
     }
@@ -91,30 +96,49 @@ public struct MediaItem: Identifiable, Sendable, Equatable {
     }
 
     public var image: JSONValue {
-        if raw["image"] != .null {
-            return raw["image"]
+        images.first ?? .null
+    }
+
+    /// Every image that can represent this item, best first. A song can name an image only its
+    /// provider can read while its album has one the server can send.
+    private var images: [JSONValue] {
+        func ordered(_ images: [JSONValue]) -> [JSONValue] {
+            images.filter { $0["type"].string == "thumb" } + images.filter { $0["type"].string != "thumb" }
         }
-        let direct = raw["metadata"]["images"].array
-        let album = raw["album"]["metadata"]["images"].array
-        let images = !direct.isEmpty ? direct : !album.isEmpty ? album : raw["track_album"]["images"].array
-        return images.first(where: { $0["type"].string == "thumb" }) ?? images.first ?? raw["image"]
+        let own = raw["image"] == .null ? [] : [raw["image"]]
+        let albumImage = raw["album"]["image"] == .null ? [] : [raw["album"]["image"]]
+        return own + ordered(raw["metadata"]["images"].array) + albumImage +
+            ordered(raw["album"]["metadata"]["images"].array) + ordered(raw["track_album"]["images"].array)
     }
 
     /// `pixels` requests a server-side thumbnail, rounded up to a size the image proxy accepts.
     public func artworkURL(server: ServerAddress?, pixels: Int = 0) -> URL? {
-        if let proxy = image["proxy_id"].string, let server {
-            let url = server.endpoint("imageproxy/\(proxy)")
-            guard pixels > 0, var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            else { return url }
-            components.queryItems = [URLQueryItem(name: "size", value: String(Self.thumbnailSize(pixels)))]
-            return components.url ?? url
+        images.lazy.compactMap { Self.url(of: $0, server: server, pixels: pixels) }.first
+    }
+
+    private static func url(of image: JSONValue, server: ServerAddress?, pixels: Int) -> URL? {
+        if let proxy = image["proxy_id"].string, !proxy.isEmpty, let server {
+            return proxied(proxy, server: server, pixels: pixels)
         }
-        if let path = image["path"].string, let url = URL(string: path),
-           ["http", "https"].contains(url.scheme)
+        guard let path = image["path"].string, let url = URL(string: path),
+              ["http", "https"].contains(url.scheme) else { return nil }
+        // Players report artwork at the server's own address, such as its address inside Docker.
+        // Ask for the same image at the address this device uses.
+        let parts = url.pathComponents
+        if let server, let index = parts.lastIndex(of: "imageproxy"), parts.indices.contains(index + 1),
+           parts[index + 1].count == 64, parts[index + 1].allSatisfy(\.isHexDigit)
         {
-            return url
+            return proxied(parts[index + 1], server: server, pixels: pixels)
         }
-        return nil
+        return url
+    }
+
+    private static func proxied(_ id: String, server: ServerAddress, pixels: Int) -> URL {
+        let url = server.endpoint("imageproxy/\(id)")
+        guard pixels > 0, var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return url }
+        components.queryItems = [URLQueryItem(name: "size", value: String(thumbnailSize(pixels)))]
+        return components.url ?? url
     }
 }
 
@@ -164,8 +188,17 @@ public struct Player: Identifiable, Sendable, Equatable {
         if represents(localPlayerID: localPlayerID) {
             return true
         }
-        return raw["hide_in_ui"].bool != true
+        return raw["hide_in_ui"].bool != true || isSharedDevice
     }
+
+    /// Another device running this app, made available in its settings. The server hides every
+    /// app's player by default, because most apps only play for themselves.
+    public var isSharedDevice: Bool {
+        isPrivate && raw["device_info"]["manufacturer"].string == Self.manufacturer
+    }
+
+    /// How this app describes itself when it registers as a player.
+    public static let manufacturer = "Music Assistant One"
 
     public func represents(localPlayerID: String?) -> Bool {
         guard let localPlayerID else { return false }
@@ -187,6 +220,28 @@ public struct Player: Identifiable, Sendable, Equatable {
 
     public var state: String {
         raw["playback_state"].string ?? raw["state"].string ?? "idle"
+    }
+
+    /// What a speaker plays without a Music Assistant queue, such as AirPlay or Spotify Connect.
+    public var externalPlayback: PlayerQueue? {
+        let media = raw["current_media"]
+        guard ["playing", "paused"].contains(state), let title = media["title"].string, !title.isEmpty
+        else { return nil }
+        var item: [String: JSONValue] = [
+            "uri": .string(media["uri"].string ?? title), "name": .string(title),
+            "media_type": media["media_type"], "duration": media["duration"], "external": .bool(true),
+        ]
+        if let artist = media["artist"].string, !artist.isEmpty {
+            item["artists"] = .array([.object(["name": .string(artist)])])
+        }
+        if let image = media["image_url"].string {
+            item["image"] = .object(["type": .string("thumb"), "path": .string(image)])
+        }
+        return PlayerQueue(.object([
+            "queue_id": .string(id), "active": .bool(false), "external": .bool(true), "state": .string(state),
+            "current_item": .object(item), "elapsed_time": media["elapsed_time"],
+            "elapsed_time_last_updated": media["elapsed_time_last_updated"],
+        ]))
     }
 
     public var volume: Double? {
@@ -232,6 +287,10 @@ public struct Player: Identifiable, Sendable, Equatable {
         let ownsQueue = queue.map {
             !$0.id.isEmpty && ($0.raw["active"].bool == true || raw["active_source"].string == $0.id)
         } ?? false
+        // These commands address a queue, which an outside source doesn't have.
+        if queue?.isExternal == true, ["seek", "shuffle", "repeat"].contains(command) {
+            return false
+        }
         switch command {
         case "play", "pause":
             return source?["can_play_pause"].bool ?? (ownsQueue || supportedFeatures.contains(.pause))
@@ -315,7 +374,7 @@ public struct PlayerQueue: Sendable, Equatable {
     }
 
     public func applying(_ event: JSONValue, at date: Date = .now) -> PlayerQueue? {
-        guard event["object_id"].string == id else { return nil }
+        guard event["object_id"].string == id, !isExternal else { return nil }
         switch event["event"].string {
         case "queue_updated":
             guard event["data"]["queue_id"].string == id else { return nil }
@@ -329,6 +388,11 @@ public struct PlayerQueue: Sendable, Equatable {
 
     public var id: String {
         raw["queue_id"].string ?? ""
+    }
+
+    /// Playback that the server reports but doesn't manage.
+    public var isExternal: Bool {
+        raw["external"].bool == true
     }
 
     public var isPlaying: Bool {
@@ -396,6 +460,9 @@ public struct QueueEntry: Identifiable, Sendable {
     }
 
     public var media: MediaItem {
-        MediaItem(raw["media_item"] == .null ? raw : raw["media_item"])
+        guard raw["media_item"] != .null else { return MediaItem(raw) }
+        // As for the current song, the queue's artwork covers songs without their own.
+        let media = raw["media_item"]
+        return MediaItem(raw["image"] == .null ? media : media.merging(["image": raw["image"]]))
     }
 }

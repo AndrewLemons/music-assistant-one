@@ -172,7 +172,7 @@ struct MiniPlayer: View {
         .accessibilityValue(model.current?.name ?? "Not Playing")
         .help("Show Now Playing")
         .contextMenu {
-            if let item = model.current {
+            if let item = model.current, !item.isExternal {
                 MediaActions(item: item, isCurrent: true)
             }
         }

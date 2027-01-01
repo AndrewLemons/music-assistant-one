@@ -231,7 +231,11 @@ struct PlaybackProgressView: View {
             HStack {
                 Text(formatTime(elapsed))
                 Spacer()
-                Text(duration > 0 ? "−\(formatTime(max(0, duration - elapsed)))" : "Live")
+                if duration > 0 {
+                    Text("−\(formatTime(max(0, duration - elapsed)))")
+                } else if shown?.current != nil {
+                    Text("Live")
+                }
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(drag == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))

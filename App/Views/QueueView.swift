@@ -39,9 +39,15 @@ struct QueueContent: View {
                             .foregroundStyle(.tint)
                             .symbolEffect(.variableColor.iterative, isActive: model.queue?.isPlaying == true)
                             .accessibilityHidden(true)
-                        MoreMenu("Current song options") { MediaActions(item: current, isCurrent: true) }
+                        if !current.isExternal {
+                            MoreMenu("Current song options") { MediaActions(item: current, isCurrent: true) }
+                        }
                     }
-                    .contextMenu { MediaActions(item: current, isCurrent: true) }
+                    .contextMenu {
+                        if !current.isExternal {
+                            MediaActions(item: current, isCurrent: true)
+                        }
+                    }
                 }
             }
             Section("Playing Next") {
