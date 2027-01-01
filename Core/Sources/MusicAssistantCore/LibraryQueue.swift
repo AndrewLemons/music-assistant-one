@@ -2,7 +2,7 @@ import Foundation
 
 /// Plays a library list, such as all songs, without first loading the whole library.
 ///
-/// Music Assistant 2.10.9 has no media URI for a library list, so playback starts with the
+/// Music Assistant 2.11.3 has no media URI for a library list, so playback starts with the
 /// songs already shown (or one random page for Shuffle) and the rest of the list follows
 /// in server order, page by page, up to `songLimit`.
 @MainActor

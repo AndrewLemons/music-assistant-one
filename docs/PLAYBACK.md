@@ -26,7 +26,7 @@ Server installation, first-track preparation latency, endpoint authorization, an
 
 ## Library lists
 
-Music Assistant 2.10.9 has no media URI for a library list. Its builtin playlists are a 500-song random sample and an infinite mix, can be disabled, and ignore the listener's filter and sort. The app therefore supplies the songs (`LibraryQueue` in Core):
+Music Assistant 2.11.3 has no media URI for a library list. Its builtin playlists are a 500-song random sample and an infinite mix, can be disabled, and ignore the listener's filter and sort. The app therefore supplies the songs (`LibraryQueue` in Core):
 
 - Play and choosing a song start with the songs already loaded, in the displayed order. Choosing a song keeps the queue's shuffle setting and plays that song first; on speakers `start_item` pins it ahead of a shuffled queue.
 - Shuffle fetches one page in the server's `random` order with the same filter, so the first song can come from anywhere in the list.
@@ -147,7 +147,7 @@ Physical-device checks still required: enabling Sendspin and hearing audio; paus
 
 - [Apple: allowAirPlay](https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/allowairplay)
 - [Apple: publishing remote media sessions](https://developer.apple.com/documentation/nowplaying/publishing-remote-media-sessions)
-- [Music Assistant queue pause/resume implementation](https://github.com/music-assistant/server/blob/2.10.9/music_assistant/controllers/player_queues/controller.py)
+- [Music Assistant queue pause/resume implementation](https://github.com/music-assistant/server/blob/2.11.3/music_assistant/controllers/player_queues/controller.py)
 
 ## Playback reliability
 

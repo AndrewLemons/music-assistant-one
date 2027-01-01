@@ -71,9 +71,23 @@ def erase_data():
         shutil.rmtree(entry) if entry.is_dir() and not entry.is_symlink() else entry.unlink()
 
 
+def register_media():
+    """Make the bundled samples a storage location; the server refuses folders outside one.
+
+    In a container it only lists mounted volumes, and its API can't add a plain folder. Not every
+    host mounts image volumes, so record the folder in the settings file the server starts from.
+    """
+    (DATA / "settings.json").write_text(json.dumps({"storage_folders": [MEDIA]}))
+
+
 def setup_provider(api, domain, values=None):
     step = api("config/providers/setup", provider_domain=domain)
+    submitted = set()
     while step.get("type") == "form":
+        # The same form again means the server rejected the values; it would ask forever.
+        if step.get("errors") or step.get("step_id") in submitted:
+            raise RuntimeError(f"Setting up {domain} was rejected: {step.get('errors')}")
+        submitted.add(step.get("step_id"))
         step = api("config/flows/submit", flow_id=step["flow_id"], values=values or {})
     if step.get("type") != "finish":
         raise RuntimeError(f"Setting up {domain} ended with {step.get('type')}: {step.get('reason')}")
@@ -110,6 +124,7 @@ def main():
         log("Set REVIEW_USERNAME (2+ characters) and REVIEW_PASSWORD (8+ characters).")
         return 2
     erase_data()
+    register_media()
     server = subprocess.Popen(UPSTREAM)
     signal.signal(signal.SIGTERM, lambda *_: server.terminate())
     signal.signal(signal.SIGINT, lambda *_: server.terminate())

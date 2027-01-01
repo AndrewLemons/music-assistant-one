@@ -1,6 +1,6 @@
 import Foundation
 
-/// A library list order that Music Assistant 2.10.9 sorts on the server, before pagination.
+/// A library list order that Music Assistant 2.11.3 sorts on the server, before pagination.
 ///
 /// Each collection offers only the keys its summary query can order by: tracks have no year
 /// column, and only tracks and albums join artists for an artist sort.
