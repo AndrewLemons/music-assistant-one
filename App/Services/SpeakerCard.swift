@@ -1,8 +1,10 @@
 #if os(iOS)
     import ActivityKit
     import Foundation
+    import ImageIO
     import MusicAssistantCore
     import UIKit
+    import UniformTypeIdentifiers
 
     /// Where the card appears. Tests replace it.
     @MainActor protocol SpeakerCardPresenter {
@@ -63,24 +65,31 @@
         typealias State = SpeakerActivityAttributes.ContentState
         typealias Song = SpeakerActivityAttributes.Song
 
+        struct Artwork: Sendable {
+            let id: String
+            let thumbnail: Data
+        }
+
         /// Runs a command in the connected app. Returns false if it isn't connected.
         var runInApp: ((RemoteCommand) -> Bool)?
 
         private let presenter: any SpeakerCardPresenter
         private let send: (String, [String: JSONValue]) async throws -> JSONValue
-        private let prepareArtwork: (MediaItem) async -> String?
+        private let prepareArtwork: (MediaItem) async -> Artwork?
         private let report: (RemoteControlReport.Outcome) -> Void
         private let refreshDelays: [Double]
         /// Updates in order; an older one must not finish last.
         private var publishing: Task<Void, Never>?
         private var latest: State?
+        /// For the current song and its neighbors, ready for the next skip.
+        private var thumbnails: [String: Data] = [:]
         private var refreshing: Task<Void, Never>?
         private var loadingUntil = Date.distantPast
 
         init(
             presenter: any SpeakerCardPresenter = LiveActivityPresenter(),
             send: @escaping (String, [String: JSONValue]) async throws -> JSONValue = SpeakerCard.send,
-            prepareArtwork: @escaping (MediaItem) async -> String? = SpeakerCard.prepareArtwork,
+            prepareArtwork: @escaping (MediaItem) async -> Artwork? = SpeakerCard.prepareArtwork,
             report: @escaping (RemoteControlReport.Outcome) -> Void = { RemoteControlReport(outcome: $0).save() },
             refreshDelays: [Double] = [0.4, 1, 2, 3, 4]
         ) {
@@ -102,11 +111,37 @@
                 return true
             }
             guard presenter.current == nil else { return false }
+            let state = complete(state)
             latest = state
-            return presenter.start(.init(playerID: player.id, speaker: player.name), state: state)
+            return presenter.start(.init(playerID: player.id, speaker: String(player.name.prefix(60))), state: state)
+        }
+
+        func hasThumbnail(_ id: String) -> Bool {
+            thumbnails[id] != nil
+        }
+
+        /// Encodes artwork for the card. Call `update` to show it.
+        func addThumbnail(of image: CGImage, id: String) async {
+            guard !hasThumbnail(id) else { return }
+            let data = await Task.detached { Self.thumbnail(image) }.value
+            addThumbnail(data, id: id)
+        }
+
+        private func addThumbnail(_ data: Data?, id: String) {
+            if thumbnails.count >= 12 {
+                thumbnails = thumbnails.filter { [latest?.song.artworkID, latest?.next?.artworkID].contains($0.key) }
+            }
+            thumbnails[id] = data
+        }
+
+        private func complete(_ state: State) -> State {
+            var state = state
+            state.song.thumbnail = state.song.artworkID.flatMap { thumbnails[$0] }
+            return state.fitting()
         }
 
         func update(_ state: State) {
+            let state = complete(state)
             guard latest.map({ state.continues($0) }) != true else { return }
             latest = state
             publishing = Task { [publishing, presenter] in
@@ -183,12 +218,18 @@
                 state.next?.artworkID = latest?.next?.artworkID
             }
             update(state)
-            state.song.artworkID = await prepareArtwork(item)
+            state.song.artworkID = await artworkID(item)
             if let item = nextItem.current {
-                state.next?.artworkID = await prepareArtwork(item)
+                state.next?.artworkID = await artworkID(item)
             }
             try Task.checkCancellation()
             update(state)
+        }
+
+        private func artworkID(_ item: MediaItem) async -> String? {
+            guard let artwork = await prepareArtwork(item) else { return nil }
+            addThumbnail(artwork.thumbnail, id: artwork.id)
+            return artwork.id
         }
 
         static func state(_ queue: PlayerQueue, item: MediaItem, next: Song?, canSkip: Bool, artworkID: String? = nil)
@@ -204,9 +245,9 @@
         /// iOS limits a card's state to 4 KB.
         static func song(_ item: MediaItem, duration: Double, artworkID: String?) -> Song {
             Song(
-                title: String(item.name.prefix(120)), subtitle: String(item.subtitle.prefix(120)),
+                title: String(item.name.prefix(80)), subtitle: String(item.subtitle.prefix(80)),
                 duration: duration.isFinite ? max(0, duration) : 0,
-                artworkID: artworkID.flatMap { $0.utf8.count <= 1000 ? $0 : nil }
+                artworkID: artworkID.flatMap { $0.utf8.count <= 400 ? $0 : nil }
             )
         }
 
@@ -220,18 +261,61 @@
             )
         }
 
-        /// Shares a song's artwork with the card. Returns its identifier once it is there.
-        private static func prepareArtwork(_ item: MediaItem) async -> String? {
+        private static func prepareArtwork(_ item: MediaItem) async -> Artwork? {
             guard let server = SavedServer.load()?.address,
-                  let id = item.artworkURL(server: server, pixels: SharedArtwork.idPixels)?.absoluteString
-            else { return nil }
-            if SharedArtwork.load(id: id) != nil {
-                return id
-            }
-            guard let url = item.artworkURL(server: server, pixels: SharedArtwork.pixels),
+                  let id = item.artworkURL(server: server, pixels: SharedArtwork.idPixels)?.absoluteString,
+                  let url = item.artworkURL(server: server, pixels: SharedArtwork.pixels),
                   let image = await ArtworkLoader.shared.image(url, pixels: SharedArtwork.pixels),
-                  await SharedArtwork.save(image, id: id) else { return nil }
-            return id
+                  let thumbnail = await Task.detached(operation: { thumbnail(image) }).value
+            else { return nil }
+            if SharedArtwork.load(id: id) == nil {
+                _ = await SharedArtwork.save(image, id: id)
+            }
+            return Artwork(id: id, thumbnail: thumbnail)
+        }
+
+        /// The sharpest small copy that fits in the card's data. HEIC is about half the size of
+        /// JPEG, but may be unavailable while the app is off screen.
+        nonisolated static func thumbnail(_ image: CGImage, limit: Int = 1500) -> Data? {
+            for type in [UTType.heic, .jpeg] {
+                for pixels in [144, 112, 80, 56, 40, 28] {
+                    guard let small = resized(image, pixels: pixels) else { continue }
+                    for quality in [0.7, 0.5, 0.35, 0.2] {
+                        guard let data = encoded(small, type: type, quality: quality) else { break }
+                        if data.count <= limit {
+                            return data
+                        }
+                    }
+                }
+            }
+            return nil
+        }
+
+        /// A square from the middle, as the card shows it.
+        private nonisolated static func resized(_ image: CGImage, pixels: Int) -> CGImage? {
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB), image.width > 0, image.height > 0,
+                  let context = CGContext(
+                      data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+                  ) else { return nil }
+            let scale = CGFloat(pixels) / CGFloat(min(image.width, image.height))
+            let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(
+                x: (CGFloat(pixels) - size.width) / 2, y: (CGFloat(pixels) - size.height) / 2,
+                width: size.width, height: size.height
+            ))
+            return context.makeImage()
+        }
+
+        private nonisolated static func encoded(_ image: CGImage, type: UTType, quality: Double) -> Data? {
+            let data = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)
+            else { return nil }
+            CGImageDestinationAddImage(
+                destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary
+            )
+            return CGImageDestinationFinalize(destination) ? data as Data : nil
         }
     }
 

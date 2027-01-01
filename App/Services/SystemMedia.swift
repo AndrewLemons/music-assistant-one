@@ -284,7 +284,8 @@ final class SystemMedia {
             guard let model, let server = model.saved?.address else { return nil }
             func artworkID(_ item: MediaItem) -> String? {
                 item.artworkURL(server: server, pixels: SharedArtwork.idPixels)
-                    .flatMap { sharedArtworkIDs.contains($0.absoluteString) ? $0.absoluteString : nil }
+                    .map(\.absoluteString)
+                    .flatMap { sharedArtworkIDs.contains($0) || SpeakerCard.shared.hasThumbnail($0) ? $0 : nil }
             }
             let next = queue.repeatMode == "one" ? item : model.nextItem
             return SpeakerCard.state(
@@ -397,7 +398,12 @@ final class SystemMedia {
                     guard !Task.isCancelled else { return }
                     var saved = false
                     if let image {
+                        // The card's own copy, in case the shared one can't be stored or read.
+                        await SpeakerCard.shared.addThumbnail(of: image, id: id)
                         saved = await SharedArtwork.save(image, id: id)
+                        if !saved {
+                            RemoteActivityLog.add("artwork not stored", unlessLast: true)
+                        }
                     }
                     guard !Task.isCancelled, let self else { return }
                     if saved {
@@ -407,7 +413,7 @@ final class SystemMedia {
                     }
                     // Keeps an update from restarting this task for what it still has to load.
                     sharedArtworkTask?.ids.removeAll { $0 == id }
-                    if saved, id == wanted.first?.id {
+                    if image != nil, id == wanted.first?.id {
                         update()
                         guard !Task.isCancelled else { return }
                     }

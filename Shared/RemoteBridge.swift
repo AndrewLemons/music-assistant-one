@@ -182,10 +182,14 @@
         private static let value = RemoteSharedValue(name: "requests")
         private static let queue = DispatchQueue(label: "one.remote-artwork-log")
 
-        static func add(_ entry: String) {
+        static func add(_ entry: String, unlessLast: Bool = false) {
             let line = Date.now.formatted(.iso8601.time(includingFractionalSeconds: false)) + " " + entry
             queue.async {
-                let lines = load().split(separator: "\n").map(String.init).suffix(19) + [line]
+                let previous = load().split(separator: "\n").map(String.init)
+                if unlessLast, previous.last?.hasSuffix(" " + entry) == true {
+                    return
+                }
+                let lines = previous.suffix(19) + [line]
                 value.write(Data(lines.joined(separator: "\n").utf8))
             }
         }
