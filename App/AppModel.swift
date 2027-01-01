@@ -13,7 +13,15 @@ final class AppModel {
         didSet { deviceAudio.online = connection == .connected }
     }
 
-    var server: ServerAddress?
+    /// The address in use, which can be the away address.
+    private(set) var server: ServerAddress?
+    /// The signed-in server as saved on this device.
+    private(set) var saved: SavedServer?
+    /// The server no longer accepts the saved sign-in. Downloads keep playing until the person
+    /// signs in again, and nothing local is lost.
+    private(set) var needsSignIn = false
+    /// Presents signing in again.
+    var showSignIn = false
     var serverName = "Music Assistant"
     var serverVersion = ""
     private(set) var connectionError: String?
@@ -213,62 +221,164 @@ final class AppModel {
             }
         }
         guard !ProcessInfo.processInfo.arguments.contains("--onboarding"),
-              let saved = UserDefaults.standard.string(forKey: "serverAddress") else { return }
+              var saved = SavedServer.load() else { return }
         do {
-            let address = try ServerAddress(saved)
-            if let token = try CredentialStore.token(for: address) {
-                server = address; self.token = token
+            if let token = try CredentialStore.token(for: saved.address) {
+                if saved.account == nil {
+                    // Saved by an earlier version, which only created short sign-in sessions.
+                    saved.ownsToken = AccessToken(token)?.isLongLived == false
+                }
+                self.saved = saved; server = saved.address; self.token = token
                 selectedPlayerID = UserDefaults.standard.string(forKey: "selectedPlayerID")
                 restoreLibrary(); restoreHome()
-                await configureDeviceAudio(address: address, token: token)
-                do { try await connect(address: address, token: token, persist: false) }
+                await configureDeviceAudio()
+                do { try await connect(to: saved, token: token) }
                 catch {
                     guard hasSavedSession else { return }
-                    connectionError = error.localizedDescription; connection = .reconnecting; scheduleReconnect()
+                    connectionFailed(error)
                 }
             }
         } catch { self.error = error.localizedDescription }
     }
 
-    func signIn(address: String, username: String, password: String, accessToken: String) async throws {
-        let server = try ServerAddress(address)
+    /// Signs in for the first time, or again. Signing in again to the same account keeps its
+    /// queue, downloads, and settings, whatever its address or password is now.
+    func signIn(address input: String, username: String, password: String, accessToken: String) async throws {
+        let accessToken = accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        reconnectTask?.cancel(); reconnectTask = nil
         connection = .connecting
         do {
+            let (address, info) = try await MusicAssistantClient.locate(input)
+            guard info["onboard_done"].bool != false else {
+                throw MAError.message("This server isn’t set up yet. Open \(address.baseURL.absoluteString) to finish.")
+            }
             let token = accessToken.isEmpty ? try await MusicAssistantClient.login(
-                server: server,
+                server: address,
                 username: username,
                 password: password
-            ) : accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
-            try await connect(address: server, token: token, persist: true)
+            ) : accessToken
+            var target = SavedServer(address: address, ownsToken: accessToken.isEmpty)
+            target.username = accessToken.isEmpty ? username : nil
+            if let saved, saved.account == nil || saved.account?.serverID == info["server_id"].string {
+                if saved.awayAddress == address {
+                    // Signed in away from home; the usual address is still the usual address.
+                    target.address = saved.address
+                    target.awayAddress = address
+                } else {
+                    target.awayAddress = saved.awayAddress
+                }
+            }
+            try await connect(to: target, token: token)
+            showSignIn = false
         } catch {
             await api.disconnect()
-            connection = .disconnected
+            // Returning to an expired session keeps offline music available.
+            connection = hasSavedSession ? .reconnecting : .disconnected
+            scheduleReconnect()
+            if (error as? MAError)?.isSignInRequired == true {
+                throw MAError.message("The server didn’t accept this access token. It may have expired.")
+            }
             throw error
         }
     }
 
-    private func connect(address: ServerAddress, token: String, persist: Bool) async throws {
+    private struct Session {
+        let address: ServerAddress
+        let token: String
+        let info: JSONValue
+    }
+
+    /// Opens a control session at the first address that answers.
+    private func openSession(_ target: SavedServer, token: String) async throws -> Session {
+        var failure: (any Error)?
+        for (index, address) in target.addresses.enumerated() {
+            do {
+                if index < target.addresses.count - 1 {
+                    // Away from home, a private address usually never answers. Find out quickly.
+                    _ = try await MusicAssistantClient.info(server: address, timeout: 3)
+                }
+                let info = try await api.connect(server: address, token: token, serverID: target.account?.serverID)
+                return try await renewing(Session(address: address, token: token, info: info), for: target)
+            } catch let error as MAError where error.isSignInRequired {
+                throw error
+            } catch {
+                try Task.checkCancellation()
+                failure = failure ?? error
+            }
+        }
+        throw failure ?? MAError.message("Couldn’t reach your server.")
+    }
+
+    /// Replaces a sign-in that is going to expire with a one-year token, so the app stays signed in
+    /// as long as it is used now and then. Without permission for one, the sign-in is kept.
+    private func renewing(_ session: Session, for target: SavedServer) async throws -> Session {
+        guard target.ownsToken, renewalFailedFor != session.token,
+              let old = AccessToken(session.token), old.needsRenewal() else { return session }
+        #if os(iOS)
+            let device = UIDevice.current.name
+        #else
+            let device = Host.current().localizedName ?? "Mac"
+        #endif
+        guard let token = try? await api.command("auth/token/create", args: [
+            "name": .string("Music Assistant One · \(device)"),
+        ]).string, !token.isEmpty else {
+            renewalFailedFor = session.token
+            return session
+        }
+        let info = try await api.connect(server: session.address, token: token, serverID: target.account?.serverID)
+        if let id = old.id {
+            _ = try? await api.command("auth/token/revoke", args: ["token_id": .string(id)])
+        }
+        return Session(address: session.address, token: token, info: info)
+    }
+
+    /// A token that couldn't be renewed, such as a guest's. Don't ask again on every reconnection.
+    private var renewalFailedFor: String?
+
+    /// Makes an open session the current one, and remembers it.
+    private func adopt(_ session: Session, for target: SavedServer) throws {
+        var target = target
+        target.account = ServerAccount(session: session.info) ?? target.account
+        if session.token != token || target.addresses != saved?.addresses || needsSignIn {
+            for address in target.addresses {
+                try CredentialStore.save(session.token, for: address)
+            }
+        }
+        if target != saved {
+            let previous = saved
+            target.save()
+            saved = target
+            if let previous {
+                moveSavedData(from: previous, to: target)
+            }
+        }
+        server = session.address; token = session.token
+        serverName = session.info["name"].string ?? "Music Assistant"
+        serverVersion = session.info["server_version"].string ?? ""
+        connectionError = nil
+        needsSignIn = false
+    }
+
+    private func connect(to target: SavedServer, token: String) async throws {
         connection = .connecting
         let attempt = generation
-        let info = try await api.connect(server: address, token: token)
+        let session = try await openSession(target, token: token)
         guard attempt == generation else { throw CancellationError() }
-        do {
-            if persist {
-                try CredentialStore.save(token, for: address)
-            }
-        } catch { await api.disconnect(); connection = .disconnected; throw error }
+        if let known = saved?.account, let account = ServerAccount(session: session.info), account != known {
+            // Someone else, or another server. Their downloads stay for when they sign in again.
+            await disconnect(forget: true, keepingDownloads: true)
+            try await connect(to: target, token: session.token)
+            return
+        }
+        do { try adopt(session, for: target) }
+        catch { await api.disconnect(); connection = .disconnected; throw error }
         localRecoveryTask?.cancel(); localRecoveryTask = nil
         generation = UUID()
-        server = address; self.token = token
-        serverName = info["name"].string ?? "Music Assistant"
-        serverVersion = info["server_version"].string ?? ""
-        UserDefaults.standard.set(address.baseURL.absoluteString, forKey: "serverAddress")
         connection = .connected
-        connectionError = nil
         showConnection = false
         error = nil
         selectedPlayerID = UserDefaults.standard.string(forKey: "selectedPlayerID") ?? DevicePlaybackQueue.playerID
-        await configureDeviceAudio(address: address, token: token)
+        await configureDeviceAudio()
         checkAudioSupport()
         ensureLocalPlayer()
         do {
@@ -280,12 +390,96 @@ final class AppModel {
         } catch { scheduleReconnect() }
     }
 
-    func disconnect(forget: Bool = false) async {
+    enum AddressCheck: Equatable {
+        /// The signed-in server answered here.
+        case verified(ServerAddress)
+        /// Nothing answered. The address can still be right, such as when away from home.
+        case unreachable(ServerAddress, reason: String)
+        /// Another server answered. Using it means signing in to it.
+        case different(ServerAddress, name: String)
+    }
+
+    /// Finds out which server answers at an address before saving it.
+    func checkAddress(_ input: String) async throws -> AddressCheck {
+        let typed = try ServerAddress(input)
+        do {
+            let (address, info) = try await MusicAssistantClient.locate(input)
+            if let known = saved?.account?.serverID, let answered = info["server_id"].string, answered != known {
+                return .different(address, name: info["name"].string ?? "Music Assistant")
+            }
+            return .verified(address)
+        } catch let error as URLError {
+            return .unreachable(typed, reason: error.localizedDescription)
+        }
+    }
+
+    /// Changes where the signed-in server is found, keeping the sign-in and everything local.
+    func updateAddresses(_ address: ServerAddress, away: ServerAddress?) throws {
+        guard let saved, let token else { return }
+        var updated = saved
+        updated.address = address
+        updated.awayAddress = away == address ? nil : away
+        guard updated != saved else { return }
+        for address in updated.addresses {
+            try CredentialStore.save(token, for: address)
+        }
+        updated.save()
+        self.saved = updated
+        moveSavedData(from: saved, to: updated)
+        // A working connection continues unless its own address was replaced.
+        guard connection != .connected || server.map({ !updated.addresses.contains($0) }) ?? true else { return }
+        reconnectTask?.cancel(); reconnectTask = nil
+        needsSignIn = false
+        scheduleReconnect(immediate: true)
+    }
+
+    /// The offline library and token are stored by address; keep them with the server.
+    private func moveSavedData(from old: SavedServer, to new: SavedServer) {
+        for address in old.addresses where !new.addresses.contains(address) {
+            try? CredentialStore.delete(for: address)
+        }
+        guard new.address != old.address else { return }
+        let defaults = UserDefaults.standard
+        for prefix in [Self.libraryCachePrefix, Self.homeCachePrefix] {
+            let key = prefix + old.address.baseURL.absoluteString
+            if let data = defaults.data(forKey: key) {
+                defaults.set(data, forKey: prefix + new.address.baseURL.absoluteString)
+            }
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    private func connectionFailed(_ error: any Error) {
+        connectionError = error.localizedDescription
+        connection = .reconnecting
+        if (error as? MAError)?.isSignInRequired == true {
+            signInExpired()
+        } else {
+            scheduleReconnect()
+        }
+    }
+
+    /// Retrying can't help, so ask once instead. Anything open stays open.
+    private func signInExpired() {
+        guard !needsSignIn else { return }
+        needsSignIn = true
+        systemMedia?.update()
+        showSignIn = !showNowPlaying && !showPlayers && !showConnection
+    }
+
+    func disconnect(forget: Bool = false, keepingDownloads: Bool = false) async {
+        if forget, saved?.ownsToken == true, connection == .connected {
+            // Best effort: signing out must also work when the server doesn't answer.
+            let revoke = Task { [api] in _ = try? await api.command("auth/logout") }
+            let limit = Task { try? await Task.sleep(for: .seconds(3)); revoke.cancel() }
+            await revoke.value
+            limit.cancel()
+        }
         generation = UUID()
         audioSupportTask?.cancel(); audioSupportTask = nil
         deviceAudio.stop(clear: true)
         await deviceAudio.flushPersistence()
-        if forget {
+        if forget, !keepingDownloads {
             do { try await downloads.erase() } catch { self.error = error.localizedDescription }
         } else {
             await downloads.close()
@@ -312,14 +506,17 @@ final class AppModel {
         await api.disconnect()
         await local.stop()
         systemMedia?.clear()
-        if forget, let server {
-            do { try CredentialStore.delete(for: server) }
-            catch { self.error = error.localizedDescription }
-            UserDefaults.standard.removeObject(forKey: "serverAddress")
+        if forget, let saved {
+            for address in saved.addresses {
+                do { try CredentialStore.delete(for: address) }
+                catch { self.error = error.localizedDescription }
+            }
+            SavedServer.erase()
             for key in [libraryCacheKey, homeCacheKey].compactMap(\.self) {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }
+        saved = nil; needsSignIn = false; showSignIn = false; renewalFailedFor = nil; connectionError = nil
         token = nil; server = nil; players = []; queue = nil; localQueue = nil; queueItems = []; selectedPlayerID = nil
         albums = []; playlists = []; tracks = []; searchText = ""; homeShelves = []
         mediaOverrides = [:]
@@ -337,12 +534,13 @@ final class AppModel {
         try await local.eraseStoredIdentity()
         let defaults = UserDefaults.standard
         for key in defaults.dictionaryRepresentation().keys
-            where key.hasPrefix("libraryCache:") || key.hasPrefix("homeCache:")
+            where key.hasPrefix(Self.libraryCachePrefix) || key.hasPrefix(Self.homeCachePrefix)
         {
             defaults.removeObject(forKey: key)
         }
         downloads.allowCellular = false
-        for key in ["serverAddress", "selectedPlayerID", "localPlayerEnabled", "downloadOverCellular"] {
+        SavedServer.erase()
+        for key in ["selectedPlayerID", "localPlayerEnabled", "downloadOverCellular"] {
             defaults.removeObject(forKey: key)
         }
         localPlayerEnabled = false
@@ -727,8 +925,11 @@ final class AppModel {
         "recommendations/most_played_tracks": "Most Played",
     ]
 
+    private static let libraryCachePrefix = "libraryCache:"
+    private static let homeCachePrefix = "homeCache:"
+
     private var homeCacheKey: String? {
-        server.map { "homeCache:" + $0.baseURL.absoluteString }
+        saved.map { Self.homeCachePrefix + $0.address.baseURL.absoluteString }
     }
 
     private func saveHome() {
@@ -1325,15 +1526,17 @@ final class AppModel {
         do {
             try await interruption.end(shouldResume: shouldResume) { [self] target in
                 let interruptionRevision = interruption.revision
-                guard localPlayerEnabled, let server, let token else { return }
+                guard localPlayerEnabled, let saved, let token else { return }
                 let epoch = generation
                 if connection != .connected {
                     reconnectTask?.cancel(); reconnectTask = nil
-                    _ = try await api.connect(server: server, token: token)
+                    let session = try await openSession(saved, token: token)
                     guard generation == epoch else { return }
+                    try adopt(session, for: saved)
+                    await configureDeviceAudio()
                     connection = .connected
-                    connectionError = nil
                 }
+                guard let server, let token = self.token else { return }
                 if !local.isConnected {
                     try await local.start(server: server, token: token, api: api)
                 }
@@ -1350,7 +1553,7 @@ final class AppModel {
             }
         } catch {
             self.error = "Couldn’t resume playback: \(error.localizedDescription)"
-            if connection != .connected {
+            if connection != .connected, !needsSignIn {
                 scheduleReconnect(immediate: true)
             }
         }
@@ -1403,7 +1606,7 @@ final class AppModel {
     }
 
     func retryConnection() {
-        guard hasSavedSession, connection != .connected else { return }
+        guard hasSavedSession, !needsSignIn, connection != .connected else { return }
         reconnectTask?.cancel(); reconnectTask = nil
         scheduleReconnect(immediate: true)
     }
@@ -1425,7 +1628,7 @@ final class AppModel {
 
     /// Cache display metadata only, scoped to the server. This is not downloaded audio.
     private var libraryCacheKey: String? {
-        server.map { "libraryCache:" + $0.baseURL.absoluteString }
+        saved.map { Self.libraryCachePrefix + $0.address.baseURL.absoluteString }
     }
 
     private func saveLibrary() {
@@ -1717,7 +1920,7 @@ final class AppModel {
     }
 
     private func scheduleReconnect(immediate: Bool = false) {
-        guard let server, let token, connection != .disconnected else { return }
+        guard hasSavedSession, !needsSignIn, connection != .disconnected else { return }
         connection = .reconnecting
         volumeControl.cancel()
         systemMedia?.update()
@@ -1728,11 +1931,17 @@ final class AppModel {
             while !Task.isCancelled {
                 do {
                     try await Task.sleep(for: .seconds(delay))
-                    guard let self, generation == epoch else { return }
-                    _ = try await api.connect(server: server, token: token)
-                    guard !Task.isCancelled else { return }
+                    guard let self, generation == epoch, let saved, let token else { return }
+                    let previous = server
+                    let session = try await openSession(saved, token: token)
+                    guard !Task.isCancelled, generation == epoch else { return }
+                    try adopt(session, for: saved)
                     connection = .connected
-                    connectionError = nil
+                    await configureDeviceAudio()
+                    if previous != server {
+                        // Audio from the other address can't continue on this network.
+                        await local.stop(forRestart: true)
+                    }
                     try await refreshPlayers()
                     await loadQueue()
                     await loadLibrary()
@@ -1748,6 +1957,11 @@ final class AppModel {
                     guard !Task.isCancelled, let self, generation == epoch else { return }
                     connection = .reconnecting
                     connectionError = error.localizedDescription
+                    if (error as? MAError)?.isSignInRequired == true {
+                        reconnectTask = nil
+                        signInExpired()
+                        return
+                    }
                     delay = min(max(1, delay * 2), 30)
                 }
             }
@@ -1998,22 +2212,25 @@ extension AppModel {
         return (songs, releases)
     }
 
-    private func configureDeviceAudio(address: ServerAddress, token: String) async {
-        let changed = downloads.scope != AudioFileStore.scope(server: address, account: token)
+    /// Opens this account's offline audio, or points it at the current address and token.
+    private func configureDeviceAudio() async {
+        guard let server, let token else { return }
+        let access = IndependentAudioClient(server: server, token: token)
+        let account = saved?.account
+        let changed = downloads.scope != AudioDownloads.storageScope(server: server, token: token, account: account)
         do {
-            try await downloads.configure(server: address, token: token)
+            try await downloads.configure(server: server, token: token, account: account)
             if changed {
-                await deviceAudio.configure(
-                    access: IndependentAudioClient(server: address, token: token),
-                    store: downloads.store
-                )
+                await deviceAudio.configure(access: access, store: downloads.store)
+            } else {
+                deviceAudio.updateAccess(access)
             }
             if selectedPlayerID == nil {
                 selectedPlayerID = DevicePlaybackQueue.playerID
             }
             deviceAudio.online = connection == .connected
         } catch {
-            await deviceAudio.configure(access: IndependentAudioClient(server: address, token: token), store: nil)
+            await deviceAudio.configure(access: access, store: nil)
             deviceAudio.online = connection == .connected
             self.error = "Couldn’t open your offline library. \(error.localizedDescription)"
         }

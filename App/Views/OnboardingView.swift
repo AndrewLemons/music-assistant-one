@@ -1,7 +1,11 @@
 import MusicAssistantCore
 import SwiftUI
 
+/// Connects to a server, or signs in again when the server no longer accepts the saved sign-in.
 struct OnboardingView: View {
+    var isReturning = false
+    /// Another server's address, chosen elsewhere.
+    var suggestedAddress: String?
     @Environment(AppModel.self) private var model
     @Environment(\.accent) private var accent
     @State private var address = ""
@@ -26,7 +30,7 @@ struct OnboardingView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(.init())
             Section {
-                TextField("Server Address", text: $address, prompt: Text("music.example.com"))
+                TextField("Server Address", text: $address, prompt: Text("music.example.com or 192.168.1.10"))
                     .textContentType(.URL)
                     .focused($focusedField, equals: .address)
                     .accessibilityIdentifier("serverAddress")
@@ -35,27 +39,8 @@ struct OnboardingView: View {
                 #if os(iOS)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 #endif
-                ForEach(model.discovery.servers) { server in
-                    Button {
-                        address = server.address
-                        focusedField = useToken ? .token : .username
-                    } label: {
-                        LabeledContent {
-                            if address == server.address {
-                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
-                            }
-                        } label: {
-                            Label {
-                                Text(server.name)
-                                Text(server.address)
-                            } icon: {
-                                Image(systemName: "server.rack").foregroundStyle(.tint)
-                            }
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(address == server.address ? .isSelected : [])
+                DiscoveredServers(selection: $address) {
+                    focusedField = useToken ? .token : .username
                 }
             } header: {
                 Text("Server")
@@ -101,7 +86,7 @@ struct OnboardingView: View {
                 Text(
                     useToken
                         ? "Create a long-lived token in Music Assistant under Settings → Profile."
-                        : "Your password isn’t stored. The app keeps an access token in Keychain."
+                        : "Your password isn’t stored. The app keeps an access token in Keychain and renews it, so you stay signed in."
                 )
             }
 
@@ -116,7 +101,7 @@ struct OnboardingView: View {
                         if submitting {
                             ProgressView().controlSize(.small)
                         }
-                        Text(submitting ? "Connecting…" : "Connect")
+                        Text(submitting ? "Connecting…" : isReturning ? "Sign In" : "Connect")
                     }
                     .frame(maxWidth: .infinity)
                     .foregroundStyle(accent.onTint)
@@ -140,7 +125,15 @@ struct OnboardingView: View {
         .frame(maxWidth: .infinity)
         .scrollDismissesKeyboard(.interactively)
         .task {
-            address = model.server?.baseURL.absoluteString ?? UserDefaults.standard.string(forKey: "serverAddress") ?? ""
+            if address.isEmpty {
+                address = suggestedAddress ?? model.server?.baseURL.absoluteString ?? ""
+                username = suggestedAddress == nil ? model.saved?.username ?? "" : ""
+                // The app only keeps a pasted token's server, so offer a token again.
+                useToken = isReturning && suggestedAddress == nil && model.saved?.ownsToken == false
+                if isReturning {
+                    focusedField = useToken ? .token : username.isEmpty ? .username : .password
+                }
+            }
             model.discovery.start()
         }
         .onChange(of: useToken) { _, _ in
@@ -150,17 +143,21 @@ struct OnboardingView: View {
             }
         }
         .onDisappear { model.discovery.stop() }
-        .disabled(model.connection == .connecting && !submitting)
+        .disabled(model.connection == .connecting && !submitting && !isReturning)
     }
 
     private var header: some View {
         VStack(spacing: 12) {
             AppGlyph(size: 72)
-            Text("Music Assistant One")
+            Text(isReturning ? "Sign In Again" : "Music Assistant One")
                 .font(.title.bold())
-            Text("Connect to your Music Assistant server.")
-                .font(.body)
-                .foregroundStyle(.secondary)
+            Text(
+                isReturning
+                    ? "Your server needs you to sign in. Your queue, downloads, and settings stay on this device."
+                    : "Connect to your Music Assistant server."
+            )
+            .font(.body)
+            .foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -184,5 +181,58 @@ struct OnboardingView: View {
             } catch { self.error = error.localizedDescription }
             submitting = false
         }
+    }
+}
+
+/// Servers found on this network. Choosing one fills in its address.
+struct DiscoveredServers: View {
+    @Environment(AppModel.self) private var model
+    @Binding var selection: String
+    var onSelect: () -> Void = {}
+
+    var body: some View {
+        ForEach(model.discovery.servers) { server in
+            Button {
+                selection = server.address
+                onSelect()
+            } label: {
+                LabeledContent {
+                    if selection == server.address {
+                        Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                    }
+                } label: {
+                    Label {
+                        Text(server.name)
+                        Text(server.address)
+                    } icon: {
+                        Image(systemName: "server.rack").foregroundStyle(.tint)
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selection == server.address ? .isSelected : [])
+        }
+    }
+}
+
+/// Signing in again, over whatever the person was doing.
+struct SignInSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var suggestedAddress: String?
+
+    var body: some View {
+        NavigationStack {
+            OnboardingView(isReturning: true, suggestedAddress: suggestedAddress)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Not Now", systemImage: "xmark") { dismiss() }
+                            .accessibilityIdentifier("dismissSignIn")
+                    }
+                }
+        }
+        #if os(macOS)
+        .frame(width: 480, height: 620)
+        #endif
     }
 }

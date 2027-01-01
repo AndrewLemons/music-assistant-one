@@ -25,6 +25,7 @@
 		4ACD85756D5EC92202E1B6AD /* RemotePlaybackPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9074955B020C1A9DDAB7AA80 /* RemotePlaybackPublisher.swift */; };
 		4DD6841A1E43F342B4BEBFBC /* PlaybackAudioSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDDB89AE33AE65FAC9B370EF /* PlaybackAudioSession.swift */; };
 		58BC3ED6626AB1310452242A /* IndependentPlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABECF8573DE6765473ED117 /* IndependentPlaybackTests.swift */; };
+		58E007D06685ACFC423FFFB4 /* ServerAddressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D1E4BA2C7659F502C46DB7F /* ServerAddressView.swift */; };
 		5D24B9ED203FBB2987C45FEC /* ArtworkLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6365FE1B586751969E4FA344 /* ArtworkLoader.swift */; };
 		5E6624DA3C15D0FC1AE7C31A /* RemotePlaybackSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5CCD7E02F3FA1CEBC505DC6 /* RemotePlaybackSession.swift */; };
 		600309260CFBC7B8B0CD1D68 /* Navigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0FDDF81CE266B5958A6C487 /* Navigation.swift */; };
@@ -41,6 +42,7 @@
 		88FD026637443546716578AD /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2207361CDFDD4603E5562D2 /* DownloadsView.swift */; };
 		916896B65E5BB446EE092B5B /* DeviceAudioPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0894FB620C732412539B00E /* DeviceAudioPlayer.swift */; };
 		9187E3A34718D2F6FF20A7DE /* RemotePlaybackAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37629C34905FCCE8557178BD /* RemotePlaybackAttributes.swift */; };
+		9466E4C55693C4E898DE8DD2 /* SavedServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B72580EBCAA679C56B4BD98 /* SavedServer.swift */; };
 		94BB2F4697B3158BF8E71DB7 /* RemotePlaybackSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5CCD7E02F3FA1CEBC505DC6 /* RemotePlaybackSession.swift */; platformFilters = (ios, ); };
 		95B8E66A37B0E81FD47C3AAC /* MusicAssistantOneUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1840F43BEF4D5113F66C8FCD /* MusicAssistantOneUITests.swift */; };
 		9758AAAD543BCA7E3DE79973 /* SendspinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 160826FB476F4EC5539E8352 /* SendspinKit */; };
@@ -130,7 +132,9 @@
 		9074955B020C1A9DDAB7AA80 /* RemotePlaybackPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemotePlaybackPublisher.swift; sourceTree = "<group>"; };
 		95D56BE6D64909851DDB8CD6 /* Music Assistant One.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Music Assistant One.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		994643D47E453950D4162D9A /* MiniPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniPlayer.swift; sourceTree = "<group>"; };
+		9B72580EBCAA679C56B4BD98 /* SavedServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedServer.swift; sourceTree = "<group>"; };
 		9C1683328FBF678060B297DE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		9D1E4BA2C7659F502C46DB7F /* ServerAddressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerAddressView.swift; sourceTree = "<group>"; };
 		A441885C16D4BA496E451345 /* MusicAssistantOne.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MusicAssistantOne.entitlements; sourceTree = "<group>"; };
 		A47F9A312F2C7B718BF0C6C2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A6AE691A8B02EDF0431D0DDC /* AuthenticatedSendspinTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticatedSendspinTransport.swift; sourceTree = "<group>"; };
@@ -214,6 +218,7 @@
 				1611BA96825C57217765FC11 /* LocalPlayer.swift */,
 				EDDB89AE33AE65FAC9B370EF /* PlaybackAudioSession.swift */,
 				9074955B020C1A9DDAB7AA80 /* RemotePlaybackPublisher.swift */,
+				9B72580EBCAA679C56B4BD98 /* SavedServer.swift */,
 				B793C3E65A572D11DB9CC86B /* SendspinStateStore.swift */,
 				10BC9ED65B9BFFE8B3128C8F /* ServerDiscovery.swift */,
 				3BE8571A897369A70847B6B9 /* SystemMedia.swift */,
@@ -322,6 +327,7 @@
 				7963F43CE85B4A51644EA6E2 /* QueueView.swift */,
 				C5F2EC3964901267A6C76D04 /* RootView.swift */,
 				47AE9F8EF8A0D6D65076835D /* SearchView.swift */,
+				9D1E4BA2C7659F502C46DB7F /* ServerAddressView.swift */,
 				8357C79CC7074C3D084396DF /* SettingsView.swift */,
 				0CD252CF760160AAC1A89B53 /* Components */,
 			);
@@ -572,8 +578,10 @@
 				DA607749F4A999BC9C11CD6D /* RemotePlaybackAttributes.swift in Sources */,
 				4ACD85756D5EC92202E1B6AD /* RemotePlaybackPublisher.swift in Sources */,
 				E7FD0B2BE55AB07B16F56CE7 /* RootView.swift in Sources */,
+				9466E4C55693C4E898DE8DD2 /* SavedServer.swift in Sources */,
 				E2019EB06CFD0A198C0407B7 /* SearchView.swift in Sources */,
 				21E7A0CD8E6706E29C3AC53A /* SendspinStateStore.swift in Sources */,
+				58E007D06685ACFC423FFFB4 /* ServerAddressView.swift in Sources */,
 				9A1D7A78997CAAFEB527047F /* ServerDiscovery.swift in Sources */,
 				6FA45E89E3782DAB3391EBDD /* SettingsView.swift in Sources */,
 				E6AD0AA95ACA2AF790E6432B /* StreamingQualitySetting.swift in Sources */,

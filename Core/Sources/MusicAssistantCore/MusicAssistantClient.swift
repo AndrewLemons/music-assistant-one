@@ -28,14 +28,74 @@ public actor MusicAssistantClient {
             "credentials": .object(["username": .string(username), "password": .string(password)]),
         ]))
         let (data, response) = try await URLSession.shared.data(for: request)
-        let json = try JSONDecoder().decode(JSONValue.self, from: data)
+        // A proxy or another web server answers with HTML, which isn't a sign-in error.
+        guard let json = try? JSONDecoder().decode(JSONValue.self, from: data) else {
+            throw MAError.message(Self.notAServer)
+        }
         guard (response as? HTTPURLResponse)?.statusCode == 200, let token = json["token"].string else {
             throw MAError.message(json["error"].string ?? "Sign-in failed. Check your username and password.")
         }
         return token
     }
 
-    public func connect(server: ServerAddress, token: String) async throws -> JSONValue {
+    static let notAServer = "This address did not return a Music Assistant server."
+
+    /// The server's public description, including the `server_id` that stays the same when its
+    /// address changes. Needs no sign-in.
+    public static func info(server: ServerAddress, timeout: TimeInterval = 10) async throws -> JSONValue {
+        var request = URLRequest(url: server.endpoint("info"))
+        request.timeoutInterval = timeout
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, _) = try await URLSession.shared.data(for: request)
+        guard let info = try? JSONDecoder().decode(JSONValue.self, from: data), info["schema_version"].double != nil
+        else { throw MAError.message(notAServer) }
+        return info
+    }
+
+    /// Finds the server someone typed, filling in a missing port. Every candidate is asked at once;
+    /// the best one that answers wins.
+    public static func locate(_ input: String) async throws -> (address: ServerAddress, info: JSONValue) {
+        let candidates = try ServerAddress.candidates(input)
+        return try await withThrowingTaskGroup(of: (Int, Result<JSONValue, any Error>).self) { group in
+            for (index, candidate) in candidates.enumerated() {
+                group.addTask {
+                    do { return try await (index, .success(info(server: candidate))) }
+                    catch { return (index, .failure(error)) }
+                }
+            }
+            var results: [Int: Result<JSONValue, any Error>] = [:]
+            for try await (index, result) in group {
+                results[index] = result
+                // The best candidate that could still answer.
+                for position in candidates.indices {
+                    guard let known = results[position] else { break }
+                    if case let .success(info) = known {
+                        group.cancelAll()
+                        return (candidates[position], info)
+                    }
+                }
+            }
+            try Task.checkCancellation()
+            // Report the most useful failure: an answer from something else, over no answer at all.
+            let failures = candidates.indices.compactMap { index -> (any Error)? in
+                if case let .failure(error)? = results[index] {
+                    return error
+                }
+                return nil
+            }
+            throw failures.first { $0 is MAError } ?? failures.first ?? MAError.message(notAServer)
+        }
+    }
+
+    /// Opens an authenticated session. Returns the server's description with the signed-in `user`.
+    /// Throws `MAError.signInRequired` when the server rejects the token.
+    /// With `serverID`, a different server never receives the token. On another network, a private
+    /// address such as 192.168.1.10 can belong to anyone.
+    public func connect(
+        server: ServerAddress,
+        token: String,
+        serverID: String? = nil
+    ) async throws -> JSONValue {
         disconnect()
         let epoch = UUID()
         generation = epoch
@@ -60,10 +120,13 @@ public actor MusicAssistantClient {
             try Task.checkCancellation()
             guard generation == epoch else { throw CancellationError() }
             guard let schema = info["schema_version"].double
-            else { throw MAError.message("This address did not return a Music Assistant server.") }
+            else { throw MAError.message(Self.notAServer) }
             guard schema >= 28, (info["min_supported_schema_version"].double ?? 28) <= 65 else {
                 throw MAError
                     .message("This Music Assistant API version is not supported. This build supports schemas 28–65.")
+            }
+            if let serverID, let answered = info["server_id"].string, answered != serverID {
+                throw MAError.message("A different server answered at this address.")
             }
             receiver = Task { [weak self] in
                 do {
@@ -73,7 +136,7 @@ public actor MusicAssistantClient {
                     }
                 } catch { await self?.connectionLost(generation: epoch) }
             }
-            _ = try await command("auth", args: ["token": .string(token)])
+            let session = try await command("auth", args: ["token": .string(token)])
             try Task.checkCancellation()
             guard generation == epoch else { throw CancellationError() }
             heartbeat = Task { [weak self] in
@@ -100,7 +163,7 @@ public actor MusicAssistantClient {
                     }
                 }
             }
-            return info
+            return info.merging(["user": session["user"]])
         } catch {
             if generation == epoch {
                 disconnect()
@@ -164,16 +227,7 @@ public actor MusicAssistantClient {
         }
         guard pending[id] != nil else { return }
         if message["error_code"] != .null {
-            finish(
-                id,
-                result: .failure(
-                    MAError
-                        .message(
-                            message["details"].string ?? message["error"]
-                                .string ?? "Music Assistant couldn’t complete this request."
-                        )
-                )
-            )
+            finish(id, result: .failure(Self.error(message)))
         } else if message["partial"].bool == true {
             chunks[id, default: []].append(contentsOf: message["result"].array)
         } else if let previous = chunks[id] {
@@ -181,6 +235,16 @@ public actor MusicAssistantClient {
         } else {
             finish(id, result: .success(message["result"]))
         }
+    }
+
+    /// 20, 21 and 23: authentication required, authentication failed, and invalid or expired token.
+    private static func error(_ message: JSONValue) -> MAError {
+        if let code = message["error_code"].double, [20, 21, 23].contains(code) {
+            return .signInRequired
+        }
+        return .message(
+            message["details"].string ?? message["error"].string ?? "Music Assistant couldn’t complete this request."
+        )
     }
 
     private func finish(_ id: String, result: Result<JSONValue, any Error>) {

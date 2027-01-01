@@ -80,6 +80,7 @@ struct RootView: View {
         .sheet(isPresented: $model.showPlayers) {
             NavigationStack { PlayersView(isSheet: true) }.presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $model.showSignIn) { SignInSheet() }
         .modifier(PlaylistPresentation())
         .alert(
             model.error ?? "",
@@ -173,12 +174,21 @@ private struct OfflineBanner: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         HStack(spacing: 12) {
-            Label("Offline", systemImage: "wifi.slash")
-                .font(.subheadline.weight(.medium))
+            Label(
+                model.needsSignIn ? "Signed Out" : "Offline",
+                systemImage: model.needsSignIn ? "person.crop.circle.badge.exclamationmark" : "wifi.slash"
+            )
+            .font(.subheadline.weight(.medium))
             Spacer()
-            Button("Retry") { model.retryConnection() }
-                .buttonStyle(.glass)
-                .controlSize(.small)
+            Button(model.needsSignIn ? "Sign In" : "Retry") {
+                if model.needsSignIn {
+                    model.showSignIn = true
+                } else {
+                    model.retryConnection()
+                }
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
@@ -221,7 +231,8 @@ private struct OfflineBanner: View {
         }
 
         private var status: String {
-            model.isDemo ? "Sample Library" : model.connection == .connected ? "Connected" : "Offline"
+            model.isDemo ? "Sample Library" : model.connection == .connected ? "Connected" :
+                model.needsSignIn ? "Signed Out" : "Offline"
         }
     }
 #endif

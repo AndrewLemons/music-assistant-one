@@ -83,7 +83,21 @@ public enum JSONValue: Codable, Sendable, Equatable {
 
 public enum MAError: LocalizedError, Sendable {
     case message(String)
+    /// The server rejected the saved sign-in: it expired or was revoked. Retrying can't help.
+    case signInRequired
+
     public var errorDescription: String? {
-        switch self { case let .message(text): text }
+        switch self {
+        case let .message(text): text
+        case .signInRequired: "Your sign-in expired. Sign in again to continue."
+        }
+    }
+
+    public var isSignInRequired: Bool {
+        if case .signInRequired = self {
+            true
+        } else {
+            false
+        }
     }
 }
