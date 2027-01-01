@@ -60,7 +60,7 @@ Executed on 23 September 2026 with Xcode 27, Swift 6.4, and macOS 27.2.
 
 The initial live playback attempt crashed when MediaPlayer invoked an artwork provider on its background queue. The provider inherited MainActor from its construction site. The fix constructs it in a nonisolated helper; system remote-command callbacks explicitly use Sendable closures and hop to MainActor for app state. The regression check exercises the actual artwork helper from a background queue and publishes it through the system framework.
 
-Simulator UI tests use explicit synthetic preview data. They do not establish live audio, AirPlay routing, background playback, lock-screen controls, or synchronized groups. These still need physical-device and live-server checks. Dedicated CarPlay browsing is not implemented or entitled.
+Simulator UI tests use explicit synthetic preview data. They do not establish live audio, AirPlay routing, background playback, lock-screen controls, or synchronized groups. These still need physical-device and live-server checks.
 
 ## Repeat the checks
 
@@ -156,7 +156,7 @@ Validated on a physical iPhone 17 (iOS 27) against a live Music Assistant 2.10.9
 ## CarPlay (January 1, 2027)
 
 - The controller ran inside the app on the iPhone 18 Pro simulator with a stand-in for the car's interface, against the review server: all four tabs, covers, album, artist and song lists, Play and Shuffle, Playing Next, and the five-page depth limit. With no connection, each tab explained what still works.
-- **Open:** how it looks on a car's screen, steering-wheel and knob input, and launching without the iPhone window. They need the simulator's CarPlay display or, once Apple approves the entitlement, a car.
+- **Open:** how it looks on a car's screen, steering-wheel and knob input, and launching without the iPhone window. They need the simulator's CarPlay display or a car.
 
 ## Sign-in, addresses, and remote artwork (January 1, 2027)
 

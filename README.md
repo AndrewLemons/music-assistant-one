@@ -18,7 +18,7 @@ make tools bootstrap   # pinned tools, then the verified SendspinKit checkout
 open MusicAssistantOne.xcodeproj
 ```
 
-Select the **MusicAssistantOne** scheme and **My Mac** or an iOS simulator. For device or signed Mac builds, copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` and set your development team and, if needed, your own bundle identifier. Local signing settings are ignored by Git.
+Select the **MusicAssistantOne** scheme and **My Mac** or an iOS simulator. For device or signed Mac builds, copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` and set your development team and, if needed, your own bundle identifier. iPhone builds with another team also need [CarPlay turned off](docs/CARPLAY.md#signing). Local signing settings are ignored by Git.
 
 SendspinKit is downloaded at an exact revision into `.dependencies/`, with one verified Release compatibility patch. No vendor source is tracked. Run `make bootstrap` before first opening Xcode and after dependency changes. See [dependency maintenance](docs/DEPENDENCIES.md).
 
@@ -41,10 +41,11 @@ Library results load progressively with server-side filtering and sorting. Searc
 
 - Music Assistant WebSocket control, Bonjour discovery, account/token sign-in, reconnect, and Keychain persistence.
 - PCM/FLAC local playback and account-bound encrypted pairing, tested with Music Assistant **2.11.3** and **aiosendspin 14.0.0**. Keep the Sendspin provider's **Allow legacy clients** setting enabled (the default); the pinned SendspinKit predates parts of the current Sendspin specification.
+- A [CarPlay](docs/CARPLAY.md) app for browsing and playing music on the iPhone from a car's screen.
 - Speaker grouping, volume, queue controls, native Mac navigation, adaptive iPhone/iPad views, and system media controls.
 - The iOS 27 remote media extension supplements local playback integration; physical-device behavior still requires release validation.
 
-Older Sendspin protocols, Home Assistant ingress login, and cloud WebRTC access are not supported. The CarPlay app is built in but appears in cars only once Apple approves the entitlement; see [CarPlay](docs/CARPLAY.md). MusicKit is not used; Music Assistant owns provider access. Independent audio uses an optional custom provider, currently targeting Music Assistant 2.11.3. It ships as a [drop-in server image](ServerCompanion/README.md#install-on-a-docker-server) that replaces the official one; live-provider acceptance is separate from compiling the app.
+Older Sendspin protocols, Home Assistant ingress login, and cloud WebRTC access are not supported. MusicKit is not used; Music Assistant owns provider access. Independent audio uses an optional custom provider, currently targeting Music Assistant 2.11.3. It ships as a [drop-in server image](ServerCompanion/README.md#install-on-a-docker-server) that replaces the official one; live-provider acceptance is separate from compiling the app.
 
 ## Development
 
