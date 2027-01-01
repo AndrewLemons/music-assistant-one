@@ -42,7 +42,6 @@
 		751F92FC72D5C039EB20E3DC /* MusicAssistantCore in Frameworks */ = {isa = PBXBuildFile; productRef = 80814027DB3D6EF561CA4A76 /* MusicAssistantCore */; };
 		7802F8762FB046CF84F5283E /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 240526DD120F774A74313620 /* OnboardingView.swift */; };
 		7AD9A439A67245D748BE2EB3 /* CollectionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0BB59A221BCCFCBD22EBC3 /* CollectionDetailView.swift */; };
-		7D8DCA083FD38BA3E2EB8BC4 /* RemoteBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD75A307C4375EF46A1F849 /* RemoteBridge.swift */; };
 		80E1DECB4C9E5CD2BE057265 /* RemotePlaybackPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9074955B020C1A9DDAB7AA80 /* RemotePlaybackPublisher.swift */; platformFilters = (ios, ); };
 		81148CF76AD40714F15EC990 /* RemoteMediaExtension.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = 30E6A8856CC7C6EF3B62999A /* RemoteMediaExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		853C6D44B2E26D7447E9637C /* SpeakerCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2B2330D676F31F54E14742 /* SpeakerCard.swift */; };
@@ -61,7 +60,6 @@
 		A58A288E9E14ABEBDE6CF258 /* RemotePlaybackAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37629C34905FCCE8557178BD /* RemotePlaybackAttributes.swift */; };
 		A8666CFC497DEF98019132BA /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63D9ECFE3E3C8D04A7B2D6C3 /* LibraryView.swift */; };
 		AA8A0EF035AF6DE2736ACBB3 /* LocalPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1611BA96825C57217765FC11 /* LocalPlayer.swift */; };
-		AB4FD18AD3BA513597FC678A /* MusicAssistantCore in Frameworks */ = {isa = PBXBuildFile; productRef = A0A93552E3DC084B087F9878 /* MusicAssistantCore */; };
 		AFA1083706191231DC13320C /* SpeakerCardWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13DBA2F2E013F4767562936E /* SpeakerCardWidget.swift */; };
 		B3911C567BA62D7EA0BBF30D /* RemoteBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD75A307C4375EF46A1F849 /* RemoteBridge.swift */; };
 		B5DFBF2C31C8C78CA84042B2 /* SavedServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B72580EBCAA679C56B4BD98 /* SavedServer.swift */; };
@@ -226,14 +224,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				751F92FC72D5C039EB20E3DC /* MusicAssistantCore in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		D574B6D241CB81EEB9EFC312 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				AB4FD18AD3BA513597FC678A /* MusicAssistantCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -440,7 +430,6 @@
 			buildConfigurationList = F83AB16A0244764B9E963724 /* Build configuration list for PBXNativeTarget "SpeakerCardExtension" */;
 			buildPhases = (
 				84F741655DA28E78B200385D /* Sources */,
-				D574B6D241CB81EEB9EFC312 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -448,7 +437,6 @@
 			);
 			name = SpeakerCardExtension;
 			packageProductDependencies = (
-				A0A93552E3DC084B087F9878 /* MusicAssistantCore */,
 			);
 			productName = SpeakerCardExtension;
 			productReference = FB132B4582473B0BC1FE794F /* SpeakerCardExtension.appex */;
@@ -638,7 +626,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				7D8DCA083FD38BA3E2EB8BC4 /* RemoteBridge.swift in Sources */,
 				E2B1B907F7E9B07E0933AA6E /* SpeakerActivity.swift in Sources */,
 				AFA1083706191231DC13320C /* SpeakerCardWidget.swift in Sources */,
 			);
@@ -739,7 +726,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = App/Resources/RemotePlayback.entitlements;
 				INFOPLIST_FILE = SpeakerCard/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -853,7 +839,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = App/Resources/RemotePlayback.entitlements;
 				INFOPLIST_FILE = SpeakerCard/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1152,10 +1137,6 @@
 			productName = SendspinKit;
 		};
 		80814027DB3D6EF561CA4A76 /* MusicAssistantCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = MusicAssistantCore;
-		};
-		A0A93552E3DC084B087F9878 /* MusicAssistantCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MusicAssistantCore;
 		};

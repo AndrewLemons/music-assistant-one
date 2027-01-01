@@ -90,16 +90,11 @@ targets:
   SpeakerCardExtension:
     type: app-extension
     platform: iOS
-    sources:
-      - SpeakerCard
-      - Shared/RemoteBridge.swift
-    dependencies:
-      - package: MusicAssistantCore
+    sources: [SpeakerCard]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(ONE_BUNDLE_ID).speaker-card
         INFOPLIST_FILE: SpeakerCard/Info.plist
-        CODE_SIGN_ENTITLEMENTS: App/Resources/RemotePlayback.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
 
