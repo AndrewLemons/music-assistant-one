@@ -110,7 +110,7 @@ To try another version locally, change the `FROM` line and run `make test-server
 
 ## Updating tools
 
-Tool versions are pinned in `mise.toml` and verified by checksum in `mise.lock`. `tools-update.yml` proposes upgrades weekly, each at least seven days after its release. It runs `make format` with any new SwiftFormat, so formatting changes are reviewed in the same PR. To upgrade by hand, run `mise upgrade --bump --pin` then `mise lock --platform macos-arm64,linux-x64`. Dependabot updates GitHub Actions, grouped weekly, also with a seven-day cooldown.
+Tool versions are pinned in `mise.toml` and verified by checksum in `mise.lock`. `tools-update.yml` proposes upgrades weekly, each at least seven days after its release. It runs `make format generate` with the upgraded tools, so their output changes are reviewed in the same PR. To upgrade by hand, run `mise upgrade --bump --pin` then `mise lock --platform macos-arm64,linux-x64`. Dependabot updates GitHub Actions, grouped weekly, also with a seven-day cooldown.
 
 CI runs the app jobs on GitHub's `xcode-27` image because the remote media extension needs the iOS 27 SDK, and Core on the stable `macos-26` image. When Xcode 27 becomes the default on a standard image, change the `xcode-27` labels and remove the label from `.github/actionlint.yaml`.
 

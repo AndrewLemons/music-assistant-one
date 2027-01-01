@@ -382,8 +382,10 @@ struct PlayerVolume: View {
             .controlSize(.small)
             .tint(.primary)
             .accessibilityValue("\(Int(draft.rounded())) percent")
-            .disabled(model.connection != .connected || model.isDemo || !player.available || !model
-                .showsVolume(for: player))
+            .disabled(
+                model.connection != .connected || model.isDemo || !player.available || !model
+                    .showsVolume(for: player)
+            )
             Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary).accessibilityHidden(true)
         }
         .font(.caption)

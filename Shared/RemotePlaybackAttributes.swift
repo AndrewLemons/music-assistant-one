@@ -42,9 +42,17 @@
             ]
             var value = Dictionary(uniqueKeysWithValues: fields.map { ($0, player.raw[$0]) })
             value["source_list"] = .array(player.raw["source_list"].array.map { source in
-                .object(Dictionary(uniqueKeysWithValues:
-                    ["id", "can_play_pause", "can_seek", "can_next_previous", "can_shuffle", "can_repeat"]
-                        .map { ($0, source[$0]) }))
+                .object(Dictionary(
+                    uniqueKeysWithValues: [
+                        "id",
+                        "can_play_pause",
+                        "can_seek",
+                        "can_next_previous",
+                        "can_shuffle",
+                        "can_repeat",
+                    ]
+                    .map { ($0, source[$0]) }
+                ))
             })
             self.player = .object(value)
         }

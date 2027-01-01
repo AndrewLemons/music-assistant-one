@@ -154,9 +154,11 @@ struct MiniPlayer: View {
                     Text(model.current?.name ?? "Not Playing")
                         .font(.subheadline.weight(.medium))
                     if let current = model.current {
-                        Text(model.isDeviceSelected ? current
-                            .subtitle : "\(current.subtitle) · \(model.selectedPlayerName ?? "")")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(
+                            model.isDeviceSelected ? current
+                                .subtitle : "\(current.subtitle) · \(model.selectedPlayerName ?? "")"
+                        )
+                        .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .lineLimit(1)
