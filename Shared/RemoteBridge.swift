@@ -155,10 +155,10 @@
         let addresses: [URL]
         var date: Date? = .now
 
-        /// Only the extension can find out, and it runs only if the system's player is used. So a
-        /// failure is forgotten after a while: a VPN may be on by then.
+        /// A VPN comes and goes, so neither answer lasts. Only the extension can find out, and it
+        /// runs only while the system's player is used.
         func isCurrent(at now: Date = .now) -> Bool {
-            isReachable || (date.map { now.timeIntervalSince($0) < 3600 } ?? false)
+            date.map { now.timeIntervalSince($0) < (isReachable ? 600 : 3600) } ?? false
         }
 
         /// Nil when the extension hasn't tried these addresses lately.
@@ -169,17 +169,23 @@
         }
 
         static func save(_ isReachable: Bool, addresses: [ServerAddress]) {
-            guard load(addresses: addresses) != isReachable,
-                  let data = try? JSONEncoder().encode(Self(
-                      isReachable: isReachable, addresses: addresses.map(\.baseURL)
-                  )) else { return }
+            guard let data = try? JSONEncoder().encode(Self(
+                isReachable: isReachable, addresses: addresses.map(\.baseURL)
+            )) else { return }
+            let changed = load(addresses: addresses) != isReachable
             value.write(data)
-            RemoteActivityLog.add(isReachable ? "server reachable" : "server blocked")
+            if changed {
+                RemoteActivityLog.add(isReachable ? "server reachable" : "server blocked")
+            }
         }
 
-        /// iOS keeps the extension off the home network, so assume that until it has tried.
-        static func usesSystemPlayer(reachable: Bool?, addresses: [ServerAddress]) -> Bool {
-            reachable ?? addresses.contains { !$0.isLocalNetwork }
+        /// Whether the system's player controls the speaker, rather than the app's card.
+        ///
+        /// On screen, the system's player also runs to find out whether it reaches an address that
+        /// works outside the home network. Once the app leaves the screen it can't change its mind,
+        /// so then the system's player must have proven itself.
+        static func usesSystemPlayer(reachable: Bool?, addresses: [ServerAddress], leaving: Bool) -> Bool {
+            reachable ?? (!leaving && addresses.contains { !$0.isLocalNetwork })
         }
     }
 
@@ -196,7 +202,7 @@
                 if unlessLast, previous.last?.hasSuffix(" " + entry) == true {
                     return
                 }
-                let lines = previous.suffix(19) + [line]
+                let lines = previous.suffix(39) + [line]
                 value.write(Data(lines.joined(separator: "\n").utf8))
             }
         }

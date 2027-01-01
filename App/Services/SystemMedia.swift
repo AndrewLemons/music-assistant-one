@@ -28,6 +28,8 @@ final class SystemMedia {
         /// screen. The system's never starts then: ending one leaves an empty player beside the card.
         private var usesCard = false
         private var usesCardChecked = Date.distantPast
+        /// iOS didn't start the card. The system's player stays until the app is opened again.
+        private var cardRefused = false
         private var showsCard = false
         private var isInBackground = false
         private var lastPlayed = Date.distantPast
@@ -285,7 +287,7 @@ final class SystemMedia {
 
     #if os(iOS)
         /// Decides while the app is on screen, since iOS starts the card only then.
-        private func choosePlayer() {
+        private func choosePlayer(leaving: Bool = false) {
             // Its screen shows only the system's player.
             if UIApplication.shared.connectedScenes.contains(where: {
                 $0.session.role == .carTemplateApplication
@@ -297,13 +299,14 @@ final class SystemMedia {
                 }
                 return
             }
-            guard UIApplication.shared.applicationState == .active, usesCardChecked.timeIntervalSinceNow < -5,
+            guard !showsCard, UIApplication.shared.applicationState != .background,
+                  leaving || usesCardChecked.timeIntervalSinceNow < -2,
                   let addresses = model?.saved?.addresses else { return }
             usesCardChecked = .now
-            guard SpeakerCard.isAllowed else { usesCard = false; return }
+            guard SpeakerCard.isAllowed, !cardRefused else { usesCard = false; return }
             if #available(iOS 27, *) {
                 usesCard = !RemoteReach.usesSystemPlayer(
-                    reachable: RemoteReach.load(addresses: addresses), addresses: addresses
+                    reachable: RemoteReach.load(addresses: addresses), addresses: addresses, leaving: leaving
                 )
             } else {
                 usesCard = true
@@ -328,18 +331,20 @@ final class SystemMedia {
 
         /// iOS lets an app start a card only while it is on screen, so this runs as it leaves.
         private func showCard() {
-            guard let model, !model.isDemo, usesCard, showsRemotePlayback, !showsCard, !controlsLocalPlayback,
+            guard !showsCard else { return }
+            choosePlayer(leaving: true)
+            guard let model, !model.isDemo, usesCard, showsRemotePlayback, !controlsLocalPlayback,
                   lastPlayed.timeIntervalSinceNow > -600, let player = model.selectedPlayer,
                   let queue = model.queue, let item = queue.current,
                   let state = cardState(player: player, queue: queue, item: item) else { return }
             showsCard = SpeakerCard.shared.show(player: player, state: state)
-            let artwork = state.song.artworkID.map(SpeakerCard.shared.hasThumbnail) == true
-            RemoteActivityLog.add("card \(showsCard ? "shown" : "refused") artwork=\(artwork)")
-            if !showsCard {
-                usesCard = false
-                usesCardChecked = .now
-                update()
-            }
+            RemoteActivityLog.add(
+                "card \(showsCard ? "shown" : "refused") artwork=\(SpeakerCard.shared.artworkBytes ?? 0) bytes"
+            )
+            cardRefused = !showsCard
+            // Ends the system's player now if it was still running, or brings it back.
+            usesCardChecked = .distantPast
+            update()
             PlaybackDiagnostics
                 .log(
                     "speaker card shown=\(showsCard) next=\(state.next != nil) stale=\(state.staleDate?.timeIntervalSinceNow ?? -1)"
@@ -349,6 +354,7 @@ final class SystemMedia {
         private func hideCard() {
             isInBackground = false
             wasSuspended = false
+            cardRefused = false
             usesCardChecked = .distantPast
             // Also ends one from before the app was last closed.
             endCard()
@@ -416,7 +422,9 @@ final class SystemMedia {
                       !wanted.contains(where: { $0.id == id }) else { continue }
                 wanted.append((id, url))
             }
-            let missing = wanted.filter { !sharedArtworkIDs.contains($0.id) && mayLoad($0.id) }
+            let missing = wanted.filter {
+                !(sharedArtworkIDs.contains($0.id) && SpeakerCard.shared.hasThumbnail($0.id)) && mayLoad($0.id)
+            }
             guard !missing.isEmpty, missing.map(\.id) != sharedArtworkTask?.ids else { return }
             sharedArtworkTask?.task.cancel()
             let kept = Set(wanted.map(\.id))
@@ -436,7 +444,8 @@ final class SystemMedia {
                     guard !Task.isCancelled, let self else { return }
                     if saved {
                         sharedArtworkIDs.insert(id)
-                    } else {
+                    }
+                    if !saved || !SpeakerCard.shared.hasThumbnail(id) {
                         artworkRetry[id] = .now + 30
                     }
                     // Keeps an update from restarting this task for what it still has to load.

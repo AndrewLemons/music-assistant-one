@@ -777,16 +777,22 @@ private func cardState(playing: Bool = true, next: Bool = true) -> SpeakerActivi
 @Test func theCardReplacesASystemPlayerThatCannotReachTheServer() throws {
     let home = try ServerAddress("http://192.168.1.10:8095")
     let away = try ServerAddress("https://music.example.com")
-    #expect(!RemoteReach.usesSystemPlayer(reachable: nil, addresses: [home]))
-    #expect(RemoteReach.usesSystemPlayer(reachable: nil, addresses: [home, away]))
-    #expect(!RemoteReach.usesSystemPlayer(reachable: false, addresses: [home, away]))
-    #expect(RemoteReach.usesSystemPlayer(reachable: true, addresses: [home]))
+    for leaving in [false, true] {
+        #expect(!RemoteReach.usesSystemPlayer(reachable: nil, addresses: [home], leaving: leaving))
+        #expect(!RemoteReach.usesSystemPlayer(reachable: false, addresses: [home, away], leaving: leaving))
+        #expect(RemoteReach.usesSystemPlayer(reachable: true, addresses: [home, away], leaving: leaving))
+    }
+    // It may try an away address, but the Lock Screen relies on it only once that worked.
+    #expect(RemoteReach.usesSystemPlayer(reachable: nil, addresses: [home, away], leaving: false))
+    #expect(!RemoteReach.usesSystemPlayer(reachable: nil, addresses: [home, away], leaving: true))
 
-    // Only the system's player can find out that a VPN came back, so it gets another chance.
+    // A VPN comes and goes, so neither answer lasts.
     let blocked = RemoteReach(isReachable: false, addresses: [away.baseURL])
     #expect(blocked.isCurrent())
     #expect(!blocked.isCurrent(at: .now + 3700))
-    #expect(RemoteReach(isReachable: true, addresses: [away.baseURL]).isCurrent(at: .now + 3700))
+    let reached = RemoteReach(isReachable: true, addresses: [away.baseURL])
+    #expect(reached.isCurrent())
+    #expect(!reached.isCurrent(at: .now + 700))
 }
 
 /// What iOS answers when it keeps the extension off the home network.
@@ -826,23 +832,28 @@ private func cardState(playing: Bool = true, next: Bool = true) -> SpeakerActivi
     }
     let image = try #require(context.makeImage())
     let thumbnail = try #require(SpeakerCard.thumbnail(image))
-    #expect(thumbnail.count <= 1500)
+    #expect(thumbnail.count <= 2000)
+    #expect(thumbnail.starts(with: [0xFF, 0xD8]), "Any process can read JPEG.")
     #expect(CGImageSourceCreateWithData(thumbnail as CFData, nil).flatMap {
         CGImageSourceCreateImageAtIndex($0, 0, nil)
     } != nil)
 
     let presenter = CardPresenter()
     let card = SpeakerCard(presenter: presenter, send: { _, _ in .null }, report: { _ in })
-    await card.addThumbnail(of: image, id: "cover")
+    // Covers from streaming services can have very long addresses.
+    let address = "http://music.local/imageproxy?path=" + String(repeating: "x", count: 900)
+    await card.addThumbnail(of: image, id: address)
     var state = cardState()
-    state.song.artworkID = "cover"
+    state.song.artworkID = address
     #expect(card.show(player: Player(.object(["player_id": .string("kitchen")])), state: state))
     #expect(presenter.current?.state.song.thumbnail != nil)
 
     // Long titles in any script still fit in what iOS allows.
     state.song.title = String(repeating: "\u{97F3}", count: 80)
     state.song.subtitle = state.song.title
-    state.song.thumbnail = Data(count: 1500)
+    state.song.artworkID = presenter.current?.state.song.artworkID
+    #expect(state.song.artworkID?.count == 16)
+    state.song.thumbnail = Data((0 ..< 2000).map { UInt8(truncatingIfNeeded: $0 &* 167) })
     state.next = state.song
     let fitted = state.fitting()
     #expect(try JSONEncoder().encode(fitted).count <= 3600)
