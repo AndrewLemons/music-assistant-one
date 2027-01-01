@@ -18,7 +18,7 @@ private actor PlaybackAPI: RemotePlaybackAPI {
         (events, continuation) = AsyncStream.makeStream()
     }
 
-    func connect(server _: ServerAddress, token: String) async throws -> JSONValue {
+    func connect(server _: ServerAddress, token: String, serverID _: String?) async throws -> JSONValue {
         #expect(token == "test-token")
         connections += 1
         return .null
@@ -195,10 +195,10 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
         queue: queue
     )
     var decoded = try JSONDecoder().decode(RemotePlaybackAttributes.self, from: JSONEncoder().encode(initial))
-    let expected = server.endpoint("imageproxy/album-art")
-    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server) == expected)
+    let expected = URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512")
+    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 512) == expected)
     decoded.updateQueue(queue)
-    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server) == expected)
+    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 512) == expected)
 }
 
 @Test func queueLevelArtworkSurvivesDonationAndRefresh() throws {
@@ -216,9 +216,82 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
         queue: queue
     )
     value = try JSONDecoder().decode(RemotePlaybackAttributes.self, from: JSONEncoder().encode(value))
-    #expect(PlayerQueue(value.queue).current?.artworkURL(server: server) == server.endpoint("imageproxy/album-art"))
+    #expect(PlayerQueue(value.queue).current?
+        .artworkURL(server: server, pixels: 512) ==
+        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512"))
     value.updateQueue(queue)
-    #expect(PlayerQueue(value.queue).current?.artworkURL(server: server) == server.endpoint("imageproxy/album-art"))
+    #expect(PlayerQueue(value.queue).current?
+        .artworkURL(server: server, pixels: 512) ==
+        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512"))
+}
+
+/// iOS keeps the extension off the local network, so the app shares the artwork it fetched.
+@MainActor @Test func remoteArtworkSharedByTheAppNeedsNoNetwork() throws {
+    var initial = try attributes()
+    initial.queue = initial.queue.merging([
+        "current_item": .object([
+            "uri": .string("track://1"), "image": .object(["path": .string("https://example.com/art")]),
+        ]),
+    ])
+    let image = try #require(Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA4AAAAvAUAAAAcQEf0PRET/Aw=="))
+    let session = RemotePlaybackSession(
+        attributes: initial,
+        api: PlaybackAPI(queue: initial.queue),
+        readToken: { _ in nil },
+        fetchArtwork: { _ in throw URLError(.notConnectedToInternet) },
+        sharedArtwork: { $0 == "https://example.com/art" ? image : nil }
+    )
+    #expect(session.content?.artwork == nil)
+    initial.sharedArtworkID = "https://example.com/art"
+    initial.timestamp = .now
+    session.update(initial)
+    #expect(session.content?.artwork?.id == "https://example.com/art")
+}
+
+@MainActor @Test func commandsForAHomeServerRunInTheApp() async throws {
+    let initial = try attributes()
+    let api = PlaybackAPI(queue: initial.queue)
+    var relayed: [RemoteCommand.Action] = []
+    let session = RemotePlaybackSession(
+        attributes: initial,
+        api: api,
+        readToken: { _ in "test-token" },
+        relay: { relayed.append($0.action); return true }
+    )
+    try await session.playback("next")
+    try await session.togglePlayback()
+    try await session.seek(to: 30)
+    #expect(relayed == [.playback("next"), .playback("toggle"), .seek(30)])
+    #expect(await api.commands.allSatisfy { !$0.0.hasPrefix("players/cmd/") && $0.0 != "player_queues/seek" })
+}
+
+@MainActor @Test func commandsGoStraightToAServerThatWorksAwayFromHome() async throws {
+    let base = try attributes()
+    let initial = try RemotePlaybackAttributes(
+        server: ServerAddress("http://192.168.1.10:8095"),
+        addresses: [ServerAddress("http://192.168.1.10:8095"), ServerAddress("https://music.example.com")],
+        serverID: "home",
+        player: Player(remotePlayer),
+        queue: PlayerQueue(base.queue)
+    )
+    #expect(initial.addresses.map(\.isLocalNetwork) == [false, true])
+    let api = PlaybackAPI(queue: base.queue)
+    let session = RemotePlaybackSession(
+        attributes: initial,
+        api: api,
+        readToken: { _ in "test-token" },
+        relay: { _ in Issue.record("The app isn't needed"); return true }
+    )
+    try await session.playback("pause")
+    #expect(await api.commands.contains { $0.0 == "players/cmd/pause" })
+}
+
+@Test func lateRemoteCommandsAreIgnored() throws {
+    let command = RemoteCommand(action: .playback("pause"), playerID: "kitchen")
+    #expect(command.isCurrent(at: command.sent + 1))
+    // A suspended app receives the signal long after the tap.
+    #expect(!command.isCurrent(at: command.sent + 60))
+    #expect(try JSONDecoder().decode(RemoteCommand.self, from: JSONEncoder().encode(command)).id == command.id)
 }
 
 private actor ArtworkFetcher {
@@ -375,7 +448,7 @@ private actor ArtworkFetcher {
     let initial = RemotePlaybackAttributes(server: server, player: Player(remotePlayer), queue: queue)
     let api = PlaybackAPI(queue: queue.raw)
     let image = try #require(Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA4AAAAvAUAAAAcQEf0PRET/Aw=="))
-    let expected = server.endpoint("imageproxy/\(imageID)")
+    let expected = try #require(URL(string: "http://127.0.0.1:8095/imageproxy/\(imageID)?size=512"))
     let session = RemotePlaybackSession(attributes: initial, api: api, readToken: { _ in "test-token" }, fetchArtwork: {
         #expect($0 == expected)
         return image
@@ -384,7 +457,7 @@ private actor ArtworkFetcher {
     try await waitForPublication { session.content?.artwork != nil }
     #expect(session.content?.artwork?.id == expected.absoluteString)
     #expect(PlayerQueue(session.attributes.queue).current?.name == "Sendspin Track")
-    #expect(PlayerQueue(session.attributes.queue).current?.artworkURL(server: server) == expected)
+    #expect(PlayerQueue(session.attributes.queue).current?.artworkURL(server: server, pixels: 512) == expected)
 }
 
 @MainActor @Test func remotePrimaryWaitsForForegroundAndPlayerChangesEndOldSession() async throws {

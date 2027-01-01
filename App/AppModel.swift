@@ -506,6 +506,9 @@ final class AppModel {
         await api.disconnect()
         await local.stop()
         systemMedia?.clear()
+        #if os(iOS)
+            RemoteSharedValue.eraseAll()
+        #endif
         if forget, let saved {
             for address in saved.addresses {
                 do { try CredentialStore.delete(for: address) }

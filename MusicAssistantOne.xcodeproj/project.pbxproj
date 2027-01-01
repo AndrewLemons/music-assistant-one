@@ -52,6 +52,8 @@
 		A58A288E9E14ABEBDE6CF258 /* RemotePlaybackAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37629C34905FCCE8557178BD /* RemotePlaybackAttributes.swift */; };
 		A8666CFC497DEF98019132BA /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63D9ECFE3E3C8D04A7B2D6C3 /* LibraryView.swift */; };
 		AA8A0EF035AF6DE2736ACBB3 /* LocalPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1611BA96825C57217765FC11 /* LocalPlayer.swift */; };
+		B3911C567BA62D7EA0BBF30D /* RemoteBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD75A307C4375EF46A1F849 /* RemoteBridge.swift */; };
+		B5DFBF2C31C8C78CA84042B2 /* SavedServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B72580EBCAA679C56B4BD98 /* SavedServer.swift */; };
 		B7970F01395487900646EF25 /* CredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 577DE4FA87BFDDD56820DBEA /* CredentialStore.swift */; };
 		C6F9BAC62E61798DDB8A9590 /* RemotePlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC1FB0841531584986B9F241 /* RemotePlaybackTests.swift */; platformFilters = (ios, ); };
 		C8904E9ACC8952030C8FB88D /* PlaybackControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05A0914E35698988D2533CA0 /* PlaybackControls.swift */; };
@@ -66,6 +68,8 @@
 		E7FD0B2BE55AB07B16F56CE7 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5F2EC3964901267A6C76D04 /* RootView.swift */; };
 		EBBFCF4D34E55F9AB37F7BDF /* MiniPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 994643D47E453950D4162D9A /* MiniPlayer.swift */; };
 		ED1049E0B61A21EAE7534CBD /* ArtistDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5ABF180132A29047C5FC20E /* ArtistDetailView.swift */; };
+		F18CA1BF339CA6F708CAA519 /* RemoteBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD75A307C4375EF46A1F849 /* RemoteBridge.swift */; };
+		F4ECE9A21ABE9F2CE07337CE /* RemoteBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD75A307C4375EF46A1F849 /* RemoteBridge.swift */; };
 		FFE69E98E91D89B26AAA81A9 /* SystemMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BE8571A897369A70847B6B9 /* SystemMedia.swift */; };
 /* End PBXBuildFile section */
 
@@ -133,6 +137,7 @@
 		95D56BE6D64909851DDB8CD6 /* Music Assistant One.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Music Assistant One.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		994643D47E453950D4162D9A /* MiniPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniPlayer.swift; sourceTree = "<group>"; };
 		9B72580EBCAA679C56B4BD98 /* SavedServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedServer.swift; sourceTree = "<group>"; };
+		9BD75A307C4375EF46A1F849 /* RemoteBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteBridge.swift; sourceTree = "<group>"; };
 		9C1683328FBF678060B297DE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		9D1E4BA2C7659F502C46DB7F /* ServerAddressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerAddressView.swift; sourceTree = "<group>"; };
 		A441885C16D4BA496E451345 /* MusicAssistantOne.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MusicAssistantOne.entitlements; sourceTree = "<group>"; };
@@ -238,6 +243,7 @@
 		4C659778852FD9883F13CD49 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				9BD75A307C4375EF46A1F849 /* RemoteBridge.swift */,
 				37629C34905FCCE8557178BD /* RemotePlaybackAttributes.swift */,
 			);
 			path = Shared;
@@ -518,6 +524,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B7970F01395487900646EF25 /* CredentialStore.swift in Sources */,
+				F4ECE9A21ABE9F2CE07337CE /* RemoteBridge.swift in Sources */,
 				9FC9A67A6D7A7373C273C058 /* RemoteMediaExtension.swift in Sources */,
 				9187E3A34718D2F6FF20A7DE /* RemotePlaybackAttributes.swift in Sources */,
 				5E6624DA3C15D0FC1AE7C31A /* RemotePlaybackSession.swift in Sources */,
@@ -541,10 +548,12 @@
 				22A8492F9E99705D10030922 /* DeviceAudioPlayer.swift in Sources */,
 				58BC3ED6626AB1310452242A /* IndependentPlaybackTests.swift in Sources */,
 				4DD6841A1E43F342B4BEBFBC /* PlaybackAudioSession.swift in Sources */,
+				B3911C567BA62D7EA0BBF30D /* RemoteBridge.swift in Sources */,
 				A58A288E9E14ABEBDE6CF258 /* RemotePlaybackAttributes.swift in Sources */,
 				80E1DECB4C9E5CD2BE057265 /* RemotePlaybackPublisher.swift in Sources */,
 				94BB2F4697B3158BF8E71DB7 /* RemotePlaybackSession.swift in Sources */,
 				C6F9BAC62E61798DDB8A9590 /* RemotePlaybackTests.swift in Sources */,
+				B5DFBF2C31C8C78CA84042B2 /* SavedServer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -575,6 +584,7 @@
 				4419C66A89F1F7D35F0EE791 /* PlayersView.swift in Sources */,
 				DEC2C4677C9557532F46A5C9 /* PlaylistPicker.swift in Sources */,
 				07752067E003A1CE4FD261E5 /* QueueView.swift in Sources */,
+				F18CA1BF339CA6F708CAA519 /* RemoteBridge.swift in Sources */,
 				DA607749F4A999BC9C11CD6D /* RemotePlaybackAttributes.swift in Sources */,
 				4ACD85756D5EC92202E1B6AD /* RemotePlaybackPublisher.swift in Sources */,
 				E7FD0B2BE55AB07B16F56CE7 /* RootView.swift in Sources */,

@@ -7,14 +7,30 @@
     @available(iOS 27, *)
     struct RemotePlaybackAttributes: RemoteMediaSessionAttributes, Sendable {
         let id: String
+        /// The usual address. It identifies the session and its artwork.
         let serverURL: URL
+        /// Every address to try, those that work outside the home network first.
+        private(set) var serverURLs: [URL]?
+        private(set) var serverID: String?
+        /// The artwork the app has shared with the extension; see `SharedArtwork`.
+        var sharedArtworkID: String?
         let playerID: String
         let playerName: String
         var player: JSONValue
         var queue: JSONValue
         var timestamp: Date
 
-        init(server: ServerAddress, player: Player, queue: PlayerQueue, timestamp: Date = .now) {
+        init(
+            server: ServerAddress,
+            addresses: [ServerAddress] = [],
+            serverID: String? = nil,
+            player: Player,
+            queue: PlayerQueue,
+            timestamp: Date = .now
+        ) {
+            let all = addresses.contains(server) ? addresses : [server] + addresses
+            serverURLs = (all.filter { !$0.isLocalNetwork } + all.filter(\.isLocalNetwork)).map(\.baseURL)
+            self.serverID = serverID
             id = server.baseURL.absoluteString + "|" + player.id
             serverURL = server.baseURL
             playerID = player.id
@@ -24,6 +40,21 @@
             self.timestamp = timestamp
             updateQueue(queue, at: timestamp)
             updatePlayer(player)
+        }
+
+        var addresses: [ServerAddress] {
+            (serverURLs ?? [serverURL]).compactMap { try? ServerAddress($0.absoluteString) }
+        }
+
+        /// The size NowPlaying shows, not the original, which can be tens of megabytes.
+        static let artworkPixels = 512
+
+        /// Identifies the current song's artwork, and is its address on the server.
+        var artworkURL: URL? {
+            PlayerQueue(queue).current?.artworkURL(
+                server: try? ServerAddress(serverURL.absoluteString),
+                pixels: Self.artworkPixels
+            )
         }
 
         mutating func updatePlayer(_ player: Player) {
@@ -65,7 +96,7 @@
                     "artists": .array([.object(["name": .string(media.subtitle)])]),
                     "duration": .number(queue.duration),
                 ]
-                if let url = media.artworkURL(server: server) {
+                if let url = media.artworkURL(server: server, pixels: Self.artworkPixels) {
                     value["image"] = .object(["path": .string(url.absoluteString)])
                 }
                 return .object(value)

@@ -307,3 +307,33 @@ func pausedQueueUsesServerResumePositionWhenPlayerClockResets(_ state: String) {
         member,
     ]))
 }
+
+@Test func artworkUsesTheFirstImageTheServerCanSend() throws {
+    let server = try ServerAddress("https://music.example.com")
+    let hex = String(repeating: "ab", count: 32)
+    let albumArt: JSONValue = .object(["metadata": .object(["images": .array([.object([
+        "type": .string("thumb"), "path": .string("cover.jpg"), "proxy_id": .string("album"),
+    ])])])])
+    // A file path only its provider can read must not hide the album's artwork.
+    let song = MediaItem(.object([
+        "image": .object(["type": .string("thumb"), "path": .string("Artist/Album/song.flac")]), "album": albumArt,
+    ]))
+    #expect(song.artworkURL(server: server)?.absoluteString == "https://music.example.com/imageproxy/album")
+    // Players report the server's own address, such as one inside Docker.
+    let external = MediaItem(.object(["image": .object([
+        "path": .string("http://172.17.0.2:8097/imageproxy/\(hex)?size=1024"),
+    ])]))
+    #expect(external.artworkURL(server: server, pixels: 200)?
+        .absoluteString == "https://music.example.com/imageproxy/\(hex)?size=256")
+    let station = MediaItem(.object(["image": .object(["path": .string("https://cdn.example.net/logo.png")])]))
+    #expect(station.artworkURL(server: server)?.absoluteString == "https://cdn.example.net/logo.png")
+}
+
+@Test func queueEntriesKeepTheirArtwork() {
+    let entry = QueueEntry(.object([
+        "queue_item_id": .string("1"), "image": .object(["proxy_id": .string("art")]),
+        "media_item": .object(["name": .string("Song")]),
+    ]))
+    #expect(entry.media.image["proxy_id"].string == "art")
+    #expect(entry.media.name == "Song")
+}

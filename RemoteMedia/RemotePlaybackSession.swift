@@ -54,7 +54,7 @@ enum RemoteDiagnostics {
 
 protocol RemotePlaybackAPI: Sendable {
     var events: AsyncStream<JSONValue> { get }
-    func connect(server: ServerAddress, token: String) async throws -> JSONValue
+    func connect(server: ServerAddress, token: String, serverID: String?) async throws -> JSONValue
     func command(_ name: String, args: [String: JSONValue]) async throws -> JSONValue
     func disconnect() async
 }
@@ -76,16 +76,22 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
     private var artworkURL: URL?
     private var artworkData: Data?
     private let fetchArtwork: @Sendable (URL) async throws -> Data
+    private let sharedArtwork: (String) -> Data?
+    private let relay: (RemoteCommand) async -> Bool
 
     init(
         attributes: RemotePlaybackAttributes,
         api: any RemotePlaybackAPI = MusicAssistantClient(),
         readToken: @escaping (ServerAddress) throws -> String? = CredentialStore.token,
-        fetchArtwork: @escaping @Sendable (URL) async throws -> Data = RemoteArtwork.fetch
+        fetchArtwork: @escaping @Sendable (URL) async throws -> Data = RemoteArtwork.fetch,
+        sharedArtwork: @escaping (String) -> Data? = SharedArtwork.load,
+        relay: @escaping (RemoteCommand) async -> Bool = { await RemoteCommandRelay.send($0) }
     ) {
         self.api = api
         self.readToken = readToken
         self.fetchArtwork = fetchArtwork
+        self.sharedArtwork = sharedArtwork
+        self.relay = relay
         id = attributes.id
         self.attributes = attributes
         RemoteDiagnostics.probeNetwork()
@@ -170,10 +176,10 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
         [
             .play { try await self.playback("play") }.enabled(player.supports("play", queue: queue)),
             .pause { try await self.playback("pause") }.enabled(player.supports("pause", queue: queue)),
-            .togglePlayPause {
-                try await self.refresh()
-                try await self.playback(self.queue.isPlaying ? "pause" : "play")
-            }.enabled(player.supports(queue.isPlaying ? "pause" : "play", queue: queue)),
+            .togglePlayPause { try await self.togglePlayback() }.enabled(player.supports(
+                queue.isPlaying ? "pause" : "play",
+                queue: queue
+            )),
             .next { try await self.playback("next") }.enabled(player.supports("next", queue: queue)),
             .previous { try await self.playback("previous") }.enabled(player.supports("previous", queue: queue)),
             .seekToPosition { try await self.seek(to: $0) }.enabled(player.supports("seek", queue: queue)),
@@ -186,6 +192,8 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
         }
         guard !connected else { return }
         let server = try ServerAddress(attributes.serverURL.absoluteString)
+        let addresses = attributes.addresses
+        let serverID = attributes.serverID
         let token: String?
         do { token = try readToken(server) } catch {
             RemoteDiagnostics.log("token read failed: \(error)")
@@ -195,7 +203,16 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
             RemoteDiagnostics.log("token missing for \(server.baseURL.host() ?? "-")")
             throw MAError.message("Open Music Assistant One and sign in to control playback.")
         }
-        let task = Task { [api] in _ = try await api.connect(server: server, token: token) }
+        let task = Task { [api] in
+            var failure: (any Error)?
+            for address in addresses {
+                do {
+                    _ = try await api.connect(server: address, token: token, serverID: serverID)
+                    return
+                } catch { failure = failure ?? error }
+            }
+            throw failure ?? URLError(.cannotConnectToHost)
+        }
         connectionTask = task
         defer { connectionTask = nil }
         do { try await task.value } catch {
@@ -206,9 +223,22 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
         connected = true
     }
 
+    func togglePlayback() async throws {
+        // The app knows the current state; this one can be old.
+        let supported = player.supports(queue.isPlaying ? "pause" : "play", queue: queue)
+        if try await relayed(.playback("toggle"), supported: supported) {
+            return
+        }
+        try await refreshForCommand()
+        try await playback(queue.isPlaying ? "pause" : "play")
+    }
+
     func playback(_ command: String) async throws {
         RemoteDiagnostics.log("command \(command)")
-        try await refresh()
+        if try await relayed(.playback(command), supported: player.supports(command, queue: queue)) {
+            return
+        }
+        try await refreshForCommand()
         guard player.supports(command, queue: queue) else {
             throw MAError.message("This control is unavailable.")
         }
@@ -217,7 +247,13 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
     }
 
     func seek(to position: Double) async throws {
-        try await refresh()
+        if position.isFinite, position >= 0,
+           try await relayed(.seek(position), supported: player.supports("seek", queue: queue))
+        {
+            attributes.updateQueue(queue.receivingTime(position))
+            return
+        }
+        try await refreshForCommand()
         guard position.isFinite, position >= 0, player.supports("seek", queue: queue) else {
             throw MAError.message("This item does not support seeking.")
         }
@@ -226,6 +262,25 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
             "position": .number(min(position, queue.duration).rounded()),
         ])
         try await refresh()
+    }
+
+    /// Runs a command in the app when only the app can reach the server. The app publishes the
+    /// result to this session.
+    private func relayed(_ action: RemoteCommand.Action, supported: Bool) async throws -> Bool {
+        guard !connected, supported, attributes.addresses.allSatisfy(\.isLocalNetwork) else { return false }
+        let taken = await relay(RemoteCommand(action: action, playerID: attributes.playerID))
+        RemoteDiagnostics.log("relay taken=\(taken)")
+        return taken
+    }
+
+    private func refreshForCommand() async throws {
+        do { try await refresh() } catch let error as URLError
+            where attributes.addresses.allSatisfy(\.isLocalNetwork) && error.code != .cancelled
+        {
+            throw MAError.message(
+                "Open Music Assistant One to control this speaker, or add an away address in its settings."
+            )
+        }
     }
 
     private func refresh() async throws {
@@ -257,8 +312,15 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
     }
 
     private func loadArtwork() {
-        let server = try? ServerAddress(attributes.serverURL.absoluteString)
-        let url = queue.current?.artworkURL(server: server)
+        let url = attributes.artworkURL
+        if let url, url != artworkURL || artworkData == nil, attributes.sharedArtworkID == url.absoluteString,
+           let data = sharedArtwork(url.absoluteString)
+        {
+            RemoteDiagnostics.log("artwork shared bytes=\(data.count)")
+            artworkTask?.cancel(); artworkTask = nil
+            artworkURL = url; artworkData = data
+            return
+        }
         guard url != artworkURL || (artworkData == nil && artworkTask == nil) else { return }
         RemoteDiagnostics.log("artwork requested host=\(url?.host() ?? "none")")
         artworkTask?.cancel()

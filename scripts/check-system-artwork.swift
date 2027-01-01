@@ -21,9 +21,7 @@ private struct ArtworkBox: @unchecked Sendable {
             bytesPerRow: 0,
             bitsPerPixel: 0
         )!
-        let data = bitmap.representation(using: .png, properties: [:])!
-        guard let artwork = SystemMediaArtwork.make(data: data) else { fatalError("Valid image was rejected") }
-        precondition(SystemMediaArtwork.make(data: Data("invalid image".utf8)) == nil)
+        let artwork = SystemMediaArtwork.make(image: bitmap.cgImage!)
         let box = ArtworkBox(value: artwork)
         // A main-actor-inherited provider traps here, matching the playback crash.
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
