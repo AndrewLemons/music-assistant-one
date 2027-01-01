@@ -4,6 +4,7 @@ included:
   - Core/Tests
   - Integration/Sources
   - RemoteMedia
+  - SpeakerCard
   - Shared
   - PlaybackTests
   - UITests

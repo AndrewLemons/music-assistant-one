@@ -677,3 +677,122 @@ private actor ArtworkFetcher {
     let session = RemotePlaybackSession(attributes: attributes, api: PlaybackAPI(queue: .null), readToken: { _ in nil })
     #expect(session.playbackSnapshot != nil)
 }
+
+// MARK: - Lock Screen card
+
+@MainActor private final class CardPresenter: SpeakerCardPresenter {
+    var current: (attributes: SpeakerActivityAttributes, state: SpeakerActivityAttributes.ContentState)?
+    var shown: [SpeakerActivityAttributes.ContentState] = []
+
+    func start(_ attributes: SpeakerActivityAttributes, state: State) -> Bool {
+        current = (attributes, state); shown.append(state)
+        return true
+    }
+
+    func update(_ state: State) async {
+        current?.state = state; shown.append(state)
+    }
+
+    func end() async {
+        current = nil
+    }
+}
+
+private func cardState(playing: Bool = true, next: Bool = true) -> SpeakerActivityAttributes.ContentState {
+    .init(
+        song: .init(title: "Track", subtitle: "Artist", duration: 200),
+        next: next ? .init(title: "Next Track", subtitle: "Artist", duration: 100) : nil,
+        isPlaying: playing, elapsed: 50, date: .now
+    )
+}
+
+/// The app may have been suspended for hours: a button needs no connection, only one request.
+@MainActor @Test func cardSkipsShowTheNextSongAtOnceAndStayPlaying() async throws {
+    let presenter = CardPresenter()
+    var sent: [String] = []
+    var reports: [RemoteControlReport.Outcome] = []
+    let card = SpeakerCard(
+        presenter: presenter,
+        send: { name, args in
+            #expect(args["player_id"]?.string == "kitchen")
+            sent.append(name)
+            return .object([
+                "queue_id": .string("kitchen"), "state": .string("idle"), "elapsed_time": .number(0),
+                "current_item": .object(["duration": .number(100), "name": .string("Next Track")]),
+                "next_item": .object(["duration": .number(90), "name": .string("Third Track")]),
+            ])
+        },
+        prepareArtwork: { $0.name }, report: { reports.append($0) }, refreshDelays: [0.01]
+    )
+    #expect(card.show(player: Player(.object(["player_id": .string("kitchen")])), state: cardState()))
+    await card.perform("next")
+    try await waitForPublication { presenter.current?.state.next?.artworkID == "Third Track" }
+    #expect(sent == ["players/cmd/next", "player_queues/get_active_queue"])
+    #expect(presenter.shown[1].song.title == "Next Track")
+    #expect(!presenter.shown.contains { !$0.isPlaying }, "A speaker loading a song isn't paused")
+    #expect(presenter.current?.state.song.artworkID == "Next Track")
+    #expect(reports == [.card])
+}
+
+@MainActor @Test func aCardCommandThatFailsSaysSoAndKeepsTheSong() async throws {
+    let presenter = CardPresenter()
+    let card = SpeakerCard(
+        presenter: presenter, send: { _, _ in throw URLError(.cannotConnectToHost) },
+        prepareArtwork: { _ in nil }, report: { _ in }
+    )
+    #expect(card.show(player: Player(.object(["player_id": .string("kitchen")])), state: cardState()))
+    await card.perform("next")
+    try await waitForPublication { presenter.current?.state.failed == true }
+    #expect(presenter.current?.state.song.title == "Track")
+    #expect(presenter.current?.state.isPlaying == true)
+}
+
+@MainActor @Test func theRunningAppTakesCardCommands() async {
+    let presenter = CardPresenter()
+    let card = SpeakerCard(
+        presenter: presenter, send: { _, _ in Issue.record("Sent twice"); return .null },
+        prepareArtwork: { _ in nil }, report: { _ in }
+    )
+    var taken: [RemoteCommand.Action] = []
+    card.runInApp = { taken.append($0.action); return true }
+    #expect(card.show(player: Player(.object(["player_id": .string("kitchen")])), state: cardState()))
+    await card.perform("pause")
+    #expect(taken == [.playback("pause")])
+}
+
+@Test func aStaleCardMovesToTheNextSong() {
+    let state = cardState()
+    #expect(state.staleDate == state.date.addingTimeInterval(150))
+    #expect(state.displayed(isStale: false) == state)
+    let next = state.displayed(isStale: true)
+    #expect(next.song.title == "Next Track")
+    #expect(next.elapsed == 0)
+    #expect(next.date == state.endDate)
+    #expect(cardState(playing: false).staleDate == nil)
+    #expect(cardState(next: false).staleDate == nil)
+}
+
+@Test func theCardReplacesASystemPlayerThatCannotReachTheServer() throws {
+    let home = try ServerAddress("http://192.168.1.10:8095")
+    let away = try ServerAddress("https://music.example.com")
+    #expect(!RemoteReach.usesSystemPlayer(reachable: nil, addresses: [home]))
+    #expect(RemoteReach.usesSystemPlayer(reachable: nil, addresses: [home, away]))
+    #expect(!RemoteReach.usesSystemPlayer(reachable: false, addresses: [home, away]))
+    #expect(RemoteReach.usesSystemPlayer(reachable: true, addresses: [home]))
+}
+
+/// What iOS answers when it keeps the extension off the home network.
+@MainActor @Test func theExtensionLearnsWhetherItReachesTheServer() async throws {
+    let initial = try attributes()
+    let api = PlaybackAPI(queue: initial.queue)
+    var reach: [Bool] = []
+    let session = RemotePlaybackSession(
+        attributes: initial, api: api, readToken: { _ in "test-token" }, relay: { _ in false }, report: { _ in },
+        localNetworkDenied: { _ in false }, reportReach: { reachable, _ in reach.append(reachable) }
+    )
+    try await session.playback("pause")
+    #expect(reach == [true])
+    await api.disconnect()
+    await #expect(throws: URLError.self) { try await session.playback("pause") }
+    #expect(reach == [true, false])
+}

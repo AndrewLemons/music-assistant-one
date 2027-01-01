@@ -66,6 +66,8 @@
     enum SharedArtwork {
         /// Sharp enough enlarged, and small enough to pass through the extension as JPEG data.
         static let pixels = 640
+        /// The size in the artwork address that identifies an image.
+        static let idPixels = 512
 
         private static let prefix = "artwork|"
 
@@ -114,6 +116,9 @@
             case app
             /// The extension sent it to the server.
             case server
+            /// The Lock Screen card sent it.
+            case card
+            case cardFailed
             /// iOS kept the extension off the local network while the app was suspended.
             case localNetworkDenied
             case unreachable
@@ -123,7 +128,7 @@
             case rejected
 
             var succeeded: Bool {
-                self == .app || self == .server
+                self == .app || self == .server || self == .card
             }
         }
 
@@ -139,6 +144,35 @@
             guard let data = try? JSONEncoder().encode(self) else { return }
             Self.value.write(data)
             RemoteActivityLog.add("command \(outcome.rawValue)")
+        }
+    }
+
+    /// Whether the system player's extension can reach the server, which only it can find out. The
+    /// app shows its own card when it can't; see `SpeakerCard`.
+    struct RemoteReach: Codable, Sendable, Equatable {
+        private static let value = RemoteSharedValue(name: "reach")
+        let isReachable: Bool
+        let addresses: [URL]
+
+        /// Nil when the extension hasn't tried these addresses.
+        static func load(addresses: [ServerAddress]) -> Bool? {
+            guard let reach = value.read().flatMap({ try? JSONDecoder().decode(Self.self, from: $0) }),
+                  Set(reach.addresses) == Set(addresses.map(\.baseURL)) else { return nil }
+            return reach.isReachable
+        }
+
+        static func save(_ isReachable: Bool, addresses: [ServerAddress]) {
+            guard load(addresses: addresses) != isReachable,
+                  let data = try? JSONEncoder().encode(Self(
+                      isReachable: isReachable, addresses: addresses.map(\.baseURL)
+                  )) else { return }
+            value.write(data)
+            RemoteActivityLog.add(isReachable ? "server reachable" : "server blocked")
+        }
+
+        /// iOS keeps the extension off the home network, so assume that until it has tried.
+        static func usesSystemPlayer(reachable: Bool?, addresses: [ServerAddress]) -> Bool {
+            reachable ?? addresses.contains { !$0.isLocalNetwork }
         }
     }
 

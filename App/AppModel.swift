@@ -1822,6 +1822,21 @@ final class AppModel {
         return [index + 1, index + 2, index - 1].filter(entries.indices.contains).map { entries[$0].media }
     }
 
+    /// The song after the current one on the selected speaker.
+    var nextItem: MediaItem? {
+        guard let queue else { return nil }
+        let entries = skipEntries(queueID: queue.id).entries
+        guard let index = entries.firstIndex(where: {
+            $0.id == queue.raw["current_item"]["queue_item_id"].string
+        }) else { return nil }
+        if entries.indices.contains(index + 1) {
+            return entries[index + 1].media
+        }
+        // A repeating queue starts over, which only the server works out.
+        let next = PlayerQueue(.object(["current_item": queue.raw["next_item"]]))
+        return next.current
+    }
+
     /// Keeps a few songs on each side of the confirmed current song. Reads at most one page.
     private func refreshSkipWindow(force: Bool = false) {
         guard connection == .connected, !isDemo,

@@ -43,6 +43,7 @@ Library results load progressively with server-side filtering and sorting. Searc
 - PCM/FLAC local playback and account-bound encrypted pairing, tested with Music Assistant **2.11.3** and **aiosendspin 14.0.0**. Keep the Sendspin provider's **Allow legacy clients** setting enabled (the default); the pinned SendspinKit predates parts of the current Sendspin specification.
 - A [CarPlay](docs/CARPLAY.md) app for browsing and playing music on the iPhone from a car's screen.
 - Speaker grouping, volume, queue controls, native Mac navigation, adaptive iPhone/iPad views, and system media controls.
+- Lock Screen and Dynamic Island controls for speakers: the system's player where it can reach your server, and the app's own card where iOS keeps it off the home network.
 - The iOS 27 remote media extension supplements local playback integration; physical-device behavior still requires release validation.
 
 Older Sendspin protocols, Home Assistant ingress login, and cloud WebRTC access are not supported. MusicKit is not used; Music Assistant owns provider access. Independent audio uses an optional custom provider, currently targeting Music Assistant 2.11.3. It ships as a [drop-in server image](ServerCompanion/README.md#install-on-a-docker-server) that replaces the official one; live-provider acceptance is separate from compiling the app.

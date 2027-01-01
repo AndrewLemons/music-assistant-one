@@ -6,6 +6,14 @@ struct MusicAssistantOneApp: App {
         @UIApplicationDelegateAdaptor(DownloadAppDelegate.self) private var appDelegate
     #endif
     private let model = AppModel.shared
+
+    init() {
+        #if os(iOS)
+            // A button on the Lock Screen card can launch the app without showing it.
+            SpeakerCardIntent.handler = { await SpeakerCard.shared.perform($0) }
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

@@ -137,8 +137,10 @@ private struct ServerSection: View {
             switch outcome {
             case .app: "This app sent the command to your speaker."
             case .server: "The command went straight to your server."
+            case .card: "The Lock Screen card sent the command to your speaker."
+            case .cardFailed: "The Lock Screen card couldn’t reach your server."
             case .localNetworkDenied:
-                "iOS paused the app and kept its controls off your home network. Add an Away Address, such as a VPN or public address, to fix this."
+                "iOS paused the app and kept the system’s controls off your home network. This app’s own Lock Screen card works there. To use the system’s controls, add an Away Address, such as a VPN or public address."
             case .unreachable:
                 "The controls couldn’t reach your server while the app was paused. An Away Address can help."
             case .interrupted: "iOS stopped the controls before they finished. Open the app to use them again."
