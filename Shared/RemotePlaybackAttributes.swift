@@ -61,7 +61,7 @@
 
         /// What the extension asks the server for. The system allows it little memory, so this is
         /// smaller than what the app prepares; see `SharedArtwork`.
-        static let artworkPixels = 512
+        static let artworkPixels = SharedArtwork.idPixels
 
         /// Identifies the current song's artwork, and is its address on the server.
         var artworkURL: URL? {

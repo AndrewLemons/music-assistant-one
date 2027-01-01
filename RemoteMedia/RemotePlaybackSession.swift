@@ -109,6 +109,8 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
     private let relay: (RemoteCommand) async -> Bool
     private let report: (RemoteControlReport.Outcome) -> Void
     private let localNetworkDenied: @Sendable (ServerAddress) async -> Bool
+    private let reportReach: (Bool, [ServerAddress]) -> Void
+    private var lastCheck = Date.distantPast
 
     init(
         attributes: RemotePlaybackAttributes,
@@ -118,7 +120,8 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
         sharedArtwork: @escaping (String) -> Data? = SharedArtwork.load,
         relay: @escaping (RemoteCommand) async -> Bool = { await RemoteCommandRelay.send($0) },
         report: @escaping (RemoteControlReport.Outcome) -> Void = { RemoteControlReport(outcome: $0).save() },
-        localNetworkDenied: @escaping @Sendable (ServerAddress) async -> Bool = LocalNetworkAccess.isDenied
+        localNetworkDenied: @escaping @Sendable (ServerAddress) async -> Bool = LocalNetworkAccess.isDenied,
+        reportReach: @escaping (Bool, [ServerAddress]) -> Void = { RemoteReach.save($0, addresses: $1) }
     ) {
         self.api = api
         self.readToken = readToken
@@ -127,6 +130,7 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
         self.relay = relay
         self.report = report
         self.localNetworkDenied = localNetworkDenied
+        self.reportReach = reportReach
         id = attributes.id
         self.attributes = attributes
         RemoteDiagnostics.probeNetwork()
@@ -143,6 +147,7 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
             .log(
                 "update received newer=\(attributes.timestamp >= self.attributes.timestamp) item=\(PlayerQueue(attributes.queue).current?.name ?? "none")"
             )
+        checkReach()
         guard attributes.id == id, attributes.timestamp >= self.attributes.timestamp,
               !attributes.continues(self.attributes) else { return }
         self.attributes = attributes
@@ -285,9 +290,30 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
     private func send(_ name: String, args: [String: JSONValue]) async throws -> JSONValue {
         let server = try ServerAddress(attributes.serverURL.absoluteString)
         guard let token = try readToken(server) else { throw MAError.signInRequired }
-        return try await api.command(
-            name, args: args, addresses: attributes.addresses, token: token, serverID: attributes.serverID
-        )
+        let addresses = attributes.addresses
+        do {
+            let result = try await api.command(
+                name, args: args, addresses: addresses, token: token, serverID: attributes.serverID
+            )
+            lastCheck = .now
+            reportReach(true, addresses)
+            return result
+        } catch let error as URLError where error.code != .cancelled {
+            lastCheck = .now
+            reportReach(false, addresses)
+            throw error
+        }
+    }
+
+    /// The app relies on this to choose between this player and its own card when it leaves the
+    /// screen. A VPN can come and go, so it checks again while the app sends updates.
+    private func checkReach() {
+        guard lastCheck.timeIntervalSinceNow < -30 else { return }
+        lastCheck = .now
+        Task { [weak self] in
+            guard let self else { return }
+            _ = try? await send("player_queues/get_active_queue", args: ["player_id": .string(player.id)])
+        }
     }
 
     private func reportFailure(_ error: any Error) async {
@@ -297,6 +323,10 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
         }
         guard let failure = error as? URLError else { report(.rejected); return }
         RemoteActivityLog.add("command failed (\(failure.code.rawValue))")
+        // What iOS answers when it keeps this process off the home network.
+        if failure.code == .notConnectedToInternet, attributes.addresses.allSatisfy(\.isLocalNetwork) {
+            report(.localNetworkDenied); return
+        }
         report(.unreachable)
         if let home = attributes.addresses.first(where: \.isLocalNetwork) ?? attributes.addresses.first,
            await localNetworkDenied(home)

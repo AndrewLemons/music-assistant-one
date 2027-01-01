@@ -28,6 +28,7 @@ targets:
     sources:
       - App
       - Shared
+      - SpeakerCard/SpeakerActivity.swift
       - path: LICENSE
         buildPhase: resources
       - path: NOTICE
@@ -38,6 +39,8 @@ targets:
       - package: MusicAssistantCore
       - package: SendspinKit
       - target: RemoteMediaExtension
+        platformFilter: iOS
+      - target: SpeakerCardExtension
         platformFilter: iOS
     settings:
       base:
@@ -84,6 +87,22 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
 
+  SpeakerCardExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - SpeakerCard
+      - Shared/RemoteBridge.swift
+    dependencies:
+      - package: MusicAssistantCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(ONE_BUNDLE_ID).speaker-card
+        INFOPLIST_FILE: SpeakerCard/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/Resources/RemotePlayback.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+
   # Runs natively on macOS (no simulator) for pull requests; the remote media tests need iOS 27.
   PlaybackTests:
     type: bundle.unit-test
@@ -97,6 +116,12 @@ targets:
       - path: RemoteMedia/RemotePlaybackSession.swift
         destinationFilters: [iOS]
       - path: App/Services/RemotePlaybackPublisher.swift
+        destinationFilters: [iOS]
+      - path: App/Services/SpeakerCard.swift
+        destinationFilters: [iOS]
+      - path: App/Services/ArtworkLoader.swift
+        destinationFilters: [iOS]
+      - path: SpeakerCard/SpeakerActivity.swift
         destinationFilters: [iOS]
       - App/Services/CredentialStore.swift
       - App/Services/AudioDownloads.swift

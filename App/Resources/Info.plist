@@ -88,7 +88,8 @@
 	<array>
 		<string>_mass._tcp</string>
 	</array>
-	<key>NSLocalNetworkUsageDescription</key>
+	<key>NSSupportsLiveActivities</key><true/>
+    <key>NSLocalNetworkUsageDescription</key>
 	<string>Find your Music Assistant server and play music on devices on your network.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

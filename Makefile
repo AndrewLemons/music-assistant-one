@@ -1,4 +1,4 @@
-SWIFT_PATHS = App Core/Package.swift Core/Sources Core/Tests Integration/Package.swift Integration/Sources RemoteMedia Shared PlaybackTests UITests scripts
+SWIFT_PATHS = App Core/Package.swift Core/Sources Core/Tests Integration/Package.swift Integration/Sources RemoteMedia Shared SpeakerCard PlaybackTests UITests scripts
 ZIZMOR_FLAGS ?=
 
 .PHONY: tools bootstrap generate format lint lint-format lint-swift lint-workflows lint-repository \
