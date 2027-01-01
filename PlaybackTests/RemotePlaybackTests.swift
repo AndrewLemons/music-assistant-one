@@ -210,10 +210,10 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
         queue: queue
     )
     var decoded = try JSONDecoder().decode(RemotePlaybackAttributes.self, from: JSONEncoder().encode(initial))
-    let expected = URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512")
-    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 512) == expected)
+    let expected = URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=1024")
+    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 1024) == expected)
     decoded.updateQueue(queue)
-    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 512) == expected)
+    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 1024) == expected)
 }
 
 @Test func queueLevelArtworkSurvivesDonationAndRefresh() throws {
@@ -232,12 +232,12 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
     )
     value = try JSONDecoder().decode(RemotePlaybackAttributes.self, from: JSONEncoder().encode(value))
     #expect(PlayerQueue(value.queue).current?
-        .artworkURL(server: server, pixels: 512) ==
-        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512"))
+        .artworkURL(server: server, pixels: 1024) ==
+        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=1024"))
     value.updateQueue(queue)
     #expect(PlayerQueue(value.queue).current?
-        .artworkURL(server: server, pixels: 512) ==
-        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512"))
+        .artworkURL(server: server, pixels: 1024) ==
+        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=1024"))
 }
 
 /// iOS keeps the extension off the local network, so the app shares the artwork it fetched.
@@ -305,9 +305,9 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
         addresses: [ServerAddress("http://192.168.1.10:8095"), ServerAddress("https://music.example.com/ma")],
         player: Player(remotePlayer), queue: PlayerQueue(base.queue)
     )
-    let onServer = try #require(URL(string: "http://192.168.1.10:8095/imageproxy/art?size=512"))
+    let onServer = try #require(URL(string: "http://192.168.1.10:8095/imageproxy/art?size=1024"))
     #expect(value.artworkSources(for: onServer).map(\.absoluteString) == [
-        "https://music.example.com/ma/imageproxy/art?size=512", "http://192.168.1.10:8095/imageproxy/art?size=512",
+        "https://music.example.com/ma/imageproxy/art?size=1024", "http://192.168.1.10:8095/imageproxy/art?size=1024",
     ])
     let elsewhere = try #require(URL(string: "https://images.example.com/art"))
     #expect(value.artworkSources(for: elsewhere) == [elsewhere])
@@ -320,10 +320,42 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
     let publisher = RemotePlaybackPublisher(
         recover: { [] }, start: { _ in publication }, isForeground: { false }, retryDelay: .milliseconds(10)
     )
-    publisher.update(initial)
     publication.failingUpdates = 1
-    try await Task.sleep(for: .milliseconds(50))
     publisher.update(initial)
+    try await Task.sleep(for: .milliseconds(50))
+    try publisher.update(attributes(state: "paused"))
+    try await waitForPublication { publication.updates == 1 }
+    #expect(publication.failingUpdates == 0)
+}
+
+/// The server reports the position constantly. Publishing that interrupted artwork loading.
+@MainActor @Test func steadyProgressIsNotPublished() async throws {
+    let start = Date.now
+    func progress(_ elapsed: Double, after seconds: Double, state: String = "playing") throws
+        -> RemotePlaybackAttributes
+    {
+        var value = try attributes(state: state, timestamp: start + seconds)
+        value.queue = value.queue.merging(["elapsed_time": .number(elapsed)])
+        return value
+    }
+    let first = try progress(10, after: 0)
+    #expect(try progress(15.4, after: 5).continues(first))
+    #expect(try !progress(60, after: 5).continues(first))
+    #expect(try !progress(15, after: 5, state: "paused").continues(first))
+    var artworkArrived = try progress(15, after: 5)
+    artworkArrived.sharedArtworkID = "https://example.com/art"
+    #expect(!artworkArrived.continues(first))
+
+    let publication = Publication(id: first.id)
+    publication.failPrimary = false
+    let publisher = RemotePlaybackPublisher(recover: { [] }, start: { _ in publication }, isForeground: { true })
+    publisher.update(first)
+    try await waitForPublication { publication.primaryRequests == 1 }
+    for second in 1 ... 5 {
+        try publisher.update(progress(10 + Double(second), after: Double(second)))
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    try publisher.update(progress(60, after: 6))
     try await waitForPublication { publication.updates == 1 }
 }
 
@@ -561,8 +593,8 @@ private actor ArtworkFetcher {
     publication.failPrimary = false
     publisher.update(initial)
     try await waitForPublication { publication.primaryRequests == 2 }
-    publisher.update(initial)
-    try await waitForPublication { publication.updates == 2 }
+    try publisher.update(attributes(state: "playing"))
+    try await waitForPublication { publication.updates == 1 }
     #expect(publication.primaryRequests == 2)
     publisher.update(nil)
     try await waitForPublication { publication.ends == 1 }
@@ -581,7 +613,7 @@ private actor ArtworkFetcher {
     let initial = RemotePlaybackAttributes(server: server, player: Player(remotePlayer), queue: queue)
     let api = PlaybackAPI(queue: queue.raw)
     let image = try #require(Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA4AAAAvAUAAAAcQEf0PRET/Aw=="))
-    let expected = try #require(URL(string: "http://127.0.0.1:8095/imageproxy/\(imageID)?size=512"))
+    let expected = try #require(URL(string: "http://127.0.0.1:8095/imageproxy/\(imageID)?size=1024"))
     let session = RemotePlaybackSession(attributes: initial, api: api, readToken: { _ in "test-token" }, fetchArtwork: {
         #expect($0 == expected)
         return image
@@ -590,7 +622,7 @@ private actor ArtworkFetcher {
     try await waitForPublication { session.content?.artwork != nil }
     #expect(session.content?.artwork?.id == expected.absoluteString)
     #expect(PlayerQueue(session.attributes.queue).current?.name == "Sendspin Track")
-    #expect(PlayerQueue(session.attributes.queue).current?.artworkURL(server: server, pixels: 512) == expected)
+    #expect(PlayerQueue(session.attributes.queue).current?.artworkURL(server: server, pixels: 1024) == expected)
 }
 
 @MainActor @Test func remotePrimaryWaitsForForegroundAndPlayerChangesEndOldSession() async throws {

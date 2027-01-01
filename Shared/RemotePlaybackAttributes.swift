@@ -42,12 +42,25 @@
             updatePlayer(player)
         }
 
+        /// Whether these only report the progress that `previous` already implies. Publishing them
+        /// anyway makes the system reload the song, which can interrupt artwork it is loading.
+        func continues(_ previous: Self) -> Bool {
+            func fixed(_ value: Self) -> JSONValue {
+                value.queue.merging(["elapsed_time": .null, "elapsed_time_last_updated": .null])
+            }
+            guard id == previous.id, serverURLs == previous.serverURLs, serverID == previous.serverID,
+                  sharedArtworkID == previous.sharedArtworkID, player == previous.player,
+                  fixed(self) == fixed(previous) else { return false }
+            let expected = PlayerQueue(previous.queue, receivedAt: previous.timestamp).elapsed(at: timestamp)
+            return abs(PlayerQueue(queue, receivedAt: timestamp).elapsed(at: timestamp) - expected) < 1.5
+        }
+
         var addresses: [ServerAddress] {
             (serverURLs ?? [serverURL]).compactMap { try? ServerAddress($0.absoluteString) }
         }
 
-        /// The size NowPlaying shows, not the original, which can be tens of megabytes.
-        static let artworkPixels = 512
+        /// Covers the Lock Screen's enlarged artwork without the original, which can be tens of megabytes.
+        static let artworkPixels = 1024
 
         /// Identifies the current song's artwork, and is its address on the server.
         var artworkURL: URL? {
