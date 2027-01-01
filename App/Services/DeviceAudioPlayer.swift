@@ -805,8 +805,10 @@ final class DeviceAudioPlayer {
         capturePosition()
         let attempts = recoveries[entry.id, default: 0]
         guard attempts < 2, online || downloads.isAvailable(entry.media) else {
-            fail(online ? "Couldn’t play this song. Check your connection." :
-                "Connect to your server to continue, or play downloaded music.")
+            fail(
+                online ? "Couldn’t play this song. Check your connection." :
+                    "Connect to your server to continue, or play downloaded music."
+            )
             return
         }
         recoveries[entry.id] = attempts + 1

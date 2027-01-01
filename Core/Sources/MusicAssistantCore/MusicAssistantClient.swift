@@ -166,9 +166,13 @@ public actor MusicAssistantClient {
         if message["error_code"] != .null {
             finish(
                 id,
-                result: .failure(MAError
-                    .message(message["details"].string ?? message["error"]
-                        .string ?? "Music Assistant couldn’t complete this request."))
+                result: .failure(
+                    MAError
+                        .message(
+                            message["details"].string ?? message["error"]
+                                .string ?? "Music Assistant couldn’t complete this request."
+                        )
+                )
             )
         } else if message["partial"].bool == true {
             chunks[id, default: []].append(contentsOf: message["result"].array)

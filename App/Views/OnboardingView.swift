@@ -98,9 +98,11 @@ struct OnboardingView: View {
             } header: {
                 Text("Sign In")
             } footer: {
-                Text(useToken
-                    ? "Create a long-lived token in Music Assistant under Settings → Profile."
-                    : "Your password isn’t stored. The app keeps an access token in Keychain.")
+                Text(
+                    useToken
+                        ? "Create a long-lived token in Music Assistant under Settings → Profile."
+                        : "Your password isn’t stored. The app keeps an access token in Keychain."
+                )
             }
 
             Section {

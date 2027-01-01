@@ -1,7 +1,7 @@
 name: Tools update
 # Dependabot cannot update mise.toml, so this proposes pinned tool upgrades weekly, waiting a week
-# after each upstream release like Dependabot does. A formatter upgrade's output is included in
-# the same PR so it can be reviewed together.
+# after each upstream release like Dependabot does. Output changes from a SwiftFormat or XcodeGen
+# upgrade are included in the same PR so they can be reviewed together.
 on:
   schedule:
     - cron: "17 6 * * 1"
@@ -42,7 +42,8 @@ jobs:
         run: |
           mise upgrade --bump --pin --minimum-release-age 7d --yes
           mise lock --platform macos-arm64,linux-x64
-          make format
+          # PATH still points at the previous versions, so run the upgraded ones explicitly.
+          mise exec -- make format generate
       - name: Open or update the pull request
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
@@ -63,7 +64,7 @@ jobs:
           ${changes}
           ${fence}
 
-          Includes any formatting changes from a SwiftFormat upgrade. Review release notes for new lint rules."
+          Includes any output changes from a SwiftFormat or XcodeGen upgrade. Review release notes for new lint rules."
           if [[ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]]; then
             gh pr edit "$BRANCH" --body "$body"
           else

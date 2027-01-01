@@ -91,9 +91,10 @@ public final class MediaPager {
         isLoading = false
     }
 
-    public func loadNext(fetch: @escaping @MainActor @Sendable (MediaPageRequest, Int, Int) async throws
-        -> [MediaItem]) async
-    {
+    public func loadNext(
+        fetch: @escaping @MainActor @Sendable (MediaPageRequest, Int, Int) async throws
+            -> [MediaItem]
+    ) async {
         guard !isLoading, hasMore, let request else { return }
         isLoading = true
         error = nil
