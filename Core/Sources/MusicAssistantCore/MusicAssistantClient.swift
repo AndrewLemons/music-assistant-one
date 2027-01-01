@@ -149,18 +149,7 @@ public actor MusicAssistantClient {
                 while !Task.isCancelled {
                     do {
                         try await Task.sleep(for: .seconds(25))
-                        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<
-                            Void,
-                            any Error
-                        >) in
-                            ws.sendPing { error in
-                                if let error {
-                                    continuation.resume(throwing: error)
-                                } else {
-                                    continuation.resume()
-                                }
-                            }
-                        }
+                        try await Self.ping { ws.sendPing(pongReceiveHandler: $0) }
                     } catch {
                         if !Task.isCancelled {
                             await self?.connectionLost(generation: epoch)
@@ -176,6 +165,30 @@ public actor MusicAssistantClient {
             }
             throw error
         }
+    }
+
+    /// Waits for one reply. URLSession can call a ping's handler twice, or never, when the
+    /// connection drops while the app is suspended; a continuation would crash or wait forever.
+    static func ping(
+        timeout: Duration = .seconds(15),
+        send: (@escaping @Sendable ((any Error)?) -> Void) -> Void
+    ) async throws {
+        let (replies, reply) = AsyncThrowingStream.makeStream(of: Void.self)
+        send { error in
+            if error == nil {
+                reply.yield()
+            }
+            reply.finish(throwing: error)
+        }
+        let expiry = Task {
+            try await Task.sleep(for: timeout)
+            reply.finish(throwing: URLError(.timedOut))
+        }
+        defer { expiry.cancel() }
+        for try await _ in replies {
+            return
+        }
+        try Task.checkCancellation()
     }
 
     public func command(_ name: String, args: [String: JSONValue] = [:]) async throws -> JSONValue {

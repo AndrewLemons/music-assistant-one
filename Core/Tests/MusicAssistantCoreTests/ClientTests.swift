@@ -228,3 +228,24 @@ func unlinkedPlayersUseTheirActiveQueueForSeekAndNext(_ playerID: String) async 
     #expect(queue.elapsed() < 0.2)
     await client.disconnect()
 }
+
+/// A crash report from a phone returning to the app: URLSession answered the same ping twice.
+@Test func repeatedPingRepliesAreIgnored() async throws {
+    try await MusicAssistantClient.ping { reply in
+        reply(nil)
+        reply(URLError(.networkConnectionLost))
+    }
+    await #expect(throws: URLError.self) {
+        try await MusicAssistantClient.ping { reply in
+            reply(URLError(.networkConnectionLost))
+            reply(URLError(.cancelled))
+            reply(nil)
+        }
+    }
+}
+
+@Test func unansweredPingsTimeOut() async {
+    await #expect(throws: URLError(.timedOut)) {
+        try await MusicAssistantClient.ping(timeout: .milliseconds(10)) { _ in }
+    }
+}
