@@ -11,6 +11,13 @@ private actor PlaybackAPI: RemotePlaybackAPI {
     var connections = 0
     var activeQueue: JSONValue
     var players: [JSONValue]
+    private var failingConnections = 0
+    private var failingCommands = 0
+
+    func fail(connections: Int = 0, commands: Int = 0) {
+        failingConnections = connections
+        failingCommands = commands
+    }
 
     init(queue: JSONValue, players: [JSONValue] = [remotePlayer]) {
         self.players = players
@@ -21,10 +28,18 @@ private actor PlaybackAPI: RemotePlaybackAPI {
     func connect(server _: ServerAddress, token: String, serverID _: String?) async throws -> JSONValue {
         #expect(token == "test-token")
         connections += 1
+        if failingConnections > 0 {
+            failingConnections -= 1
+            throw URLError(.cannotConnectToHost)
+        }
         return .null
     }
 
     func command(_ name: String, args: [String: JSONValue]) async throws -> JSONValue {
+        if failingCommands > 0 {
+            failingCommands -= 1
+            throw URLError(.networkConnectionLost)
+        }
         commands.append((name, args))
         switch name {
         case "players/all": return .array(players)
@@ -280,10 +295,59 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
         attributes: initial,
         api: api,
         readToken: { _ in "test-token" },
-        relay: { _ in Issue.record("The app isn't needed"); return true }
+        relay: { _ in false },
+        report: { _ in }
     )
     try await session.playback("pause")
     #expect(await api.commands.contains { $0.0 == "players/cmd/pause" })
+}
+
+/// A public name can still lead to the home network, where only the app may go.
+@MainActor @Test func theRunningAppTakesCommandsForAnyAddress() async throws {
+    let base = try attributes()
+    let initial = try RemotePlaybackAttributes(
+        server: ServerAddress("https://music.example.com"), player: Player(remotePlayer), queue: PlayerQueue(base.queue)
+    )
+    let api = PlaybackAPI(queue: base.queue)
+    var outcomes: [RemoteControlReport.Outcome] = []
+    let session = RemotePlaybackSession(
+        attributes: initial, api: api, readToken: { _ in "test-token" },
+        relay: { _ in true }, report: { outcomes.append($0) }
+    )
+    try await session.playback("next")
+    #expect(outcomes == [.app])
+    #expect(await api.commands.allSatisfy { !$0.0.hasPrefix("players/cmd/") })
+}
+
+@MainActor @Test(arguments: [true, false])
+func failedRemoteCommandsSayWhy(denied: Bool) async throws {
+    let initial = try attributes()
+    let api = PlaybackAPI(queue: initial.queue)
+    await api.fail(connections: .max)
+    var outcomes: [RemoteControlReport.Outcome] = []
+    let session = RemotePlaybackSession(
+        attributes: initial, api: api, readToken: { _ in "test-token" }, relay: { _ in false },
+        report: { outcomes.append($0) }, localNetworkDenied: { _ in denied }
+    )
+    await #expect(throws: URLError.self) { try await session.playback("pause") }
+    #expect(outcomes.last == (denied ? .localNetworkDenied : .unreachable))
+}
+
+/// The system suspends the extension, which can leave a dead connection that looks open.
+@MainActor @Test func aDeadConnectionIsReplacedWithoutRepeatingTheCommand() async throws {
+    let initial = try attributes()
+    let api = PlaybackAPI(queue: initial.queue)
+    var outcomes: [RemoteControlReport.Outcome] = []
+    let session = RemotePlaybackSession(
+        attributes: initial, api: api, readToken: { _ in "test-token" }, relay: { _ in false },
+        report: { outcomes.append($0) }
+    )
+    try await session.playback("pause")
+    await api.fail(commands: 1)
+    try await session.playback("next")
+    #expect(await api.connections == 2)
+    #expect(await api.commands.filter { $0.0 == "players/cmd/next" }.count == 1)
+    #expect(outcomes == [.server, .server])
 }
 
 @Test func lateRemoteCommandsAreIgnored() throws {
