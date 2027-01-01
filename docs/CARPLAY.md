@@ -7,21 +7,23 @@ The CarPlay app has four tabs: **Home** (the same shelves as on iPhone), **Playl
 - Without a connection, downloaded music and the cached library that can still play remain available.
 - Lists stop at 500 items, or fewer where the system limits them. CarPlay doesn't offer search to audio apps.
 
-## Turning it on
+## Signing
 
-Apple must approve the **CarPlay audio** entitlement for an app before it appears on a car's screen. Until then, builds for devices work normally without CarPlay.
+Apple approved the **CarPlay audio** entitlement for this app in January 2027, so device builds include it through `ONE_IOS_ENTITLEMENTS` in `Config/Version.xcconfig`. **CarPlay Audio App** must stay enabled for the app's identifier in Certificates, Identifiers & Profiles.
 
-1. The Apple Developer account holder requests the entitlement at <https://developer.apple.com/contact/carplay/>, choosing the audio category.
-2. Once granted, enable **CarPlay Audio App** for the app's identifier in Certificates, Identifiers & Profiles.
-3. In `Config/Version.xcconfig`, set `ONE_IOS_ENTITLEMENTS = App/Resources/CarPlay.entitlements`.
+The approval belongs to one developer team. To run on your own iPhone with another team, turn CarPlay off in `Config/Signing.local.xcconfig`, or signing fails:
 
-Changing step 3 before the approval makes device builds and TestFlight delivery fail to sign. To try it with your own team, set the value in `Config/Signing.local.xcconfig` instead.
+```
+ONE_IOS_ENTITLEMENTS = App/Resources/RemotePlayback.entitlements
+```
+
+To include CarPlay instead, request the entitlement at <https://developer.apple.com/contact/carplay/>, choosing the audio category, then enable it for your app's identifier.
 
 ## Testing
 
 The simulator needs no approval; its builds always include the entitlement. Run the app from Xcode, then open a CarPlay display for the simulated iPhone. CarPlay needs a signed build, so `CODE_SIGNING_ALLOWED=NO` hides the app there.
 
-Check before a release that enables it:
+Check in a car or a CarPlay display before a release:
 
 1. Connect with the iPhone app closed. Home should fill in without opening the app on the phone.
 2. Play from each tab, skip, shuffle, and open Playing Next and the album from Now Playing.
