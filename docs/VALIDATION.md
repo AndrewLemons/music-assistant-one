@@ -153,6 +153,16 @@ Validated on a physical iPhone 17 (iOS 27) against a live Music Assistant 2.10.9
 - The audible seek probe (`scripts/playback-research/seek-accuracy`) measures decoded audio, not the reported clock: native FLAC hit 2 of 5 targets, FLAC in MP4 all 5.
 - Open: on iOS 27, Lock Screen artwork and controls for a remote Sendspin player still fail on device (title only; commands do nothing). Not revalidated: AirPlay routes, interruption recovery (calls, Siri), and long drives with real cellular dead zones.
 
+## Music Assistant 2.11.3 (December 31, 2026)
+
+Moved the supported server from Music Assistant 2.10.9 to 2.11.3.
+
+- API schema moved from 65 to 133; the server still accepts clients from schema 28. Library sort keys, recommendation shelves, and sign-in were exercised against the seeded review server. The server now rejects unknown `order_by` keys; every key the app sends is accepted.
+- `aiosendspin` moved from 10.2.1 to 14.0.0. Encrypted handshake, PSK pairing, and paired reconnect passed with the fixture on 14.0.0, as a legacy client.
+- `make test-server-image` and `make test-review-image` on arm64 passed.
+- Music Assistant 2.11 only reads local files from a known storage location, which stalled the review server's seeding. The samples folder is now registered before the server starts, and the seeder stops on a rejected setup form instead of resubmitting it.
+- Not run locally: the amd64 image and live providers against a real 2.11.3 server.
+
 ## Music Assistant 2.10.9 (November 3, 2026)
 
 Moved the supported server from Music Assistant 2.10.7 to 2.10.9.

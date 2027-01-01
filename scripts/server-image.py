@@ -156,8 +156,11 @@ def test_review(image):
         api, token = review_session(url, username, password)
         tracks = check_review_library(api)
         # Reviewer limits: no server administration, and setup can't be claimed again.
+        # Regular users may manage music sources they own, so try to remove the real shared one.
+        source = tracks[0]["provider_mappings"][0]["provider_instance"]
         for command, args in [("auth/user/create", {"username": "intruder", "password": "intruder-pass"}),
-                              ("config/providers/remove", {"instance_id": "x"})]:
+                              ("storage/local_folders/add", {"path": "/tmp"}),
+                              ("config/providers/remove", {"instance_id": source})]:
             try:
                 call(f"{url}/api", {"message_id": "1", "command": command, "args": args}, token)
             except HTTPError as error:
@@ -168,7 +171,7 @@ def test_review(image):
         try:
             call(f"{url}/setup", {"username": "intruder", "password": "intruder-password"})
         except HTTPError as error:
-            if error.code != 400:
+            if error.code not in (400, 409):
                 raise
         else:
             raise RuntimeError("First-time setup was still open after seeding")

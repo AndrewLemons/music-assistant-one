@@ -1,6 +1,6 @@
 # Library and search pagination
 
-Library screens request 100 items at a time with `offset` and `limit`. Filtering and sorting are performed by the server before pagination, so a match outside the first page can still be found. Each category offers the `order_by` keys its Music Assistant 2.10.9 summary query can sort by (`LibrarySort` in Core):
+Library screens request 100 items at a time with `offset` and `limit`. Filtering and sorting are performed by the server before pagination, so a match outside the first page can still be found. Each category offers the `order_by` keys its Music Assistant 2.11.3 summary query can sort by (`LibrarySort` in Core):
 
 | Category | Sorts (direction where shown) |
 | --- | --- |
@@ -31,5 +31,5 @@ Validation completed: 24 core tests passed, macOS and iOS Simulator builds passe
 
 Contract references:
 
-- [Music Assistant 2.10.9 library pagination and sort keys](https://github.com/music-assistant/server/blob/2.10.9/music_assistant/controllers/music/media/base.py)
-- [Music Assistant 2.10.9 global search](https://github.com/music-assistant/server/blob/2.10.9/music_assistant/controllers/music/controller.py)
+- [Music Assistant 2.11.3 library pagination and sort keys](https://github.com/music-assistant/server/blob/2.11.3/music_assistant/controllers/music/sorting.py)
+- [Music Assistant 2.11.3 global search](https://github.com/music-assistant/server/blob/2.11.3/music_assistant/controllers/music/controller.py)
