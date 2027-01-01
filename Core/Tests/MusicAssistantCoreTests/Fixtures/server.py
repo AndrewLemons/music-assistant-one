@@ -43,6 +43,11 @@ def handle(conn):
                 result = {'server_id': 'test', 'name': 'Fixture', 'schema_version': 65}
             elif headers.get('Authorization') != 'Bearer fixture-token':
                 status = 401
+            elif path.endswith('/api'):
+                length = int(next((value for name, value in headers.items() if name.lower() == 'content-length'), '0'))
+                body = json.loads(exact(conn, length))
+                status = 400 if body['command'] == 'invalid' else 200
+                result = {'command': body['command'], 'args': body.get('args')}
             elif 'missing/' in path:
                 status = 404
             elif path.endswith('/one/v1/capabilities'):

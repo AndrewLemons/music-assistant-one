@@ -125,8 +125,8 @@ private struct ServerSection: View {
                         UIPasteboard.general.string = """
                         Music Assistant One \(AppInfo.version)
                         Command: \(report.outcome.rawValue) \(report.date.formatted(.iso8601))
-                        Artwork (UTC):
-                        \(RemoteArtworkLog.load())
+                        Recent activity (UTC):
+                        \(RemoteActivityLog.load())
                         """
                     }
                 }
@@ -141,6 +141,7 @@ private struct ServerSection: View {
                 "iOS paused the app and kept its controls off your home network. Add an Away Address, such as a VPN or public address, to fix this."
             case .unreachable:
                 "The controls couldn’t reach your server while the app was paused. An Away Address can help."
+            case .interrupted: "iOS stopped the controls before they finished. Open the app to use them again."
             case .signedOut: "The controls couldn’t use your sign-in. Sign in again to fix this."
             case .rejected: "Your server didn’t accept the command."
             }

@@ -58,6 +58,11 @@ public struct TransportPrediction: Sendable, Equatable {
 
     public var playing: Expectation<Bool>?
     public var item: Expectation<Item>?
+    /// Music keeps playing through a skip. Speakers report a pause while they load the next song,
+    /// which isn't one. Any play, pause, or stop replaces this.
+    public var keepsPlaying: Expectation<Bool>?
+    /// Right after a skip, the server can still report the previous song as playing.
+    static let skipSettling: TimeInterval = 1.5
     public var position: Expectation<Double>?
     /// Queue occurrence the seek belongs to; repeated songs have distinct IDs.
     public var positionItemID: String?
@@ -70,13 +75,20 @@ public struct TransportPrediction: Sendable, Equatable {
     public init() {}
 
     public var isEmpty: Bool {
-        playing == nil && item == nil && position == nil && shuffle == nil && repeatMode == nil
+        playing == nil && item == nil && keepsPlaying == nil && position == nil && shuffle == nil && repeatMode == nil
     }
 
     /// The earliest time a field can expire without a new snapshot.
     public var deadline: Date? {
-        [playing?.deadline, item?.deadline, position?.deadline, shuffle?.deadline, repeatMode?.deadline]
-            .compactMap(\.self).min()
+        [
+            playing?.deadline,
+            item?.deadline,
+            keepsPlaying?.deadline,
+            position?.deadline,
+            shuffle?.deadline,
+            repeatMode?.deadline,
+        ]
+        .compactMap(\.self).min()
     }
 
     private enum Event {
@@ -134,6 +146,10 @@ public struct TransportPrediction: Sendable, Equatable {
                 patch["state"] = .string(running ? "playing" : "paused")
             }
         }
+        if keepsPlaying != nil, playing == nil, !queue.isPlaying {
+            patch["state"] = .string("playing")
+            patch["playback_speed"] = .number(0)
+        }
         if item != nil {
             // A selected song has not started until its own clock arrives. Advancing the old
             // player's clock here makes confirmation move the new song backward.
@@ -157,6 +173,9 @@ public struct TransportPrediction: Sendable, Equatable {
         if item?.sequence == sequence {
             item?.acknowledged = date
         }
+        if keepsPlaying?.sequence == sequence {
+            keepsPlaying?.acknowledged = date
+        }
         if position?.sequence == sequence {
             position?.acknowledged = date
         }
@@ -175,6 +194,9 @@ public struct TransportPrediction: Sendable, Equatable {
         }
         if item?.sequence == sequence {
             item = nil
+        }
+        if keepsPlaying?.sequence == sequence {
+            keepsPlaying = nil
         }
         if position?.sequence == sequence {
             position = nil
@@ -213,6 +235,9 @@ public struct TransportPrediction: Sendable, Equatable {
             }
             return confirmed.current?.uri == item.uri
         }
+        let skipShown = item == nil
+        let settled = keepsPlaying?.acknowledged.map { date >= $0.addingTimeInterval(Self.skipSettling) } ?? false
+        settle(&keepsPlaying) { _ in skipShown && settled && confirmed?.isPlaying == true }
         settle(&position) { _ in
             guard let confirmed, let predicted,
                   predicted.raw["current_item"]["queue_item_id"] == confirmed.raw["current_item"]["queue_item_id"]

@@ -249,3 +249,30 @@ func unlinkedPlayersUseTheirActiveQueueForSeekAndNext(_ playerID: String) async 
         try await MusicAssistantClient.ping(timeout: .milliseconds(10)) { _ in }
     }
 }
+
+@Test func singleCommandsNeedNoSession() async throws {
+    let server = try FixtureServer()
+    let unreachable = try ServerAddress("http://127.0.0.1:1")
+    let client = CommandClient()
+    func send(_ name: String, token: String = "fixture-token") async throws -> JSONValue {
+        try await client.command(
+            name, args: ["player_id": .string("kitchen")],
+            addresses: [unreachable, server.address], token: token, serverID: "test"
+        )
+    }
+    let result = try await send("players/cmd/next")
+    #expect(result["command"].string == "players/cmd/next")
+    #expect(result["args"]["player_id"].string == "kitchen")
+    await #expect(throws: MAError.self) { try await send("invalid") }
+    do {
+        _ = try await send("players/cmd/next", token: "expired")
+        Issue.record("An expired token was accepted")
+    } catch { #expect((error as? MAError)?.isSignInRequired == true) }
+    // Another machine at the same private address never receives the token.
+    let elsewhere = CommandClient()
+    await #expect(throws: (any Error).self) {
+        try await elsewhere.command(
+            "players/cmd/next", args: [:], addresses: [server.address], token: "fixture-token", serverID: "another-home"
+        )
+    }
+}
