@@ -64,6 +64,9 @@
     /// Artwork the app fetched for the current song and its neighbors, so the extension has it the
     /// moment the song changes, even while iOS has suspended the app.
     enum SharedArtwork {
+        /// Sharp enough enlarged, and small enough to pass through the extension as JPEG data.
+        static let pixels = 640
+
         private static let prefix = "artwork|"
 
         /// `id` is the artwork URL, which identifies the image.
@@ -114,6 +117,8 @@
             /// iOS kept the extension off the local network while the app was suspended.
             case localNetworkDenied
             case unreachable
+            /// The system ended the extension before the command finished.
+            case interrupted
             case signedOut
             case rejected
 
@@ -133,12 +138,13 @@
         func save() {
             guard let data = try? JSONEncoder().encode(self) else { return }
             Self.value.write(data)
+            RemoteActivityLog.add("command \(outcome.rawValue)")
         }
     }
 
-    /// The system's latest requests for Lock Screen artwork, to copy from Settings into a bug
+    /// Recent Lock Screen artwork requests and command results, to copy from Settings into a bug
     /// report. Sizes, times, and error codes only: no songs or addresses.
-    enum RemoteArtworkLog {
+    enum RemoteActivityLog {
         private static let value = RemoteSharedValue(name: "requests")
         private static let queue = DispatchQueue(label: "one.remote-artwork-log")
 
@@ -163,7 +169,7 @@
         private static let value = RemoteSharedValue(name: "command")
 
         /// Extension: sends a command. Returns whether the app took it within a moment.
-        static func send(_ command: RemoteCommand, timeout: Duration = .milliseconds(800)) async -> Bool {
+        static func send(_ command: RemoteCommand, timeout: Duration = .milliseconds(500)) async -> Bool {
             guard let data = try? JSONEncoder().encode(command), value.write(data) else { return false }
             let (receipts, continuation) = AsyncStream.makeStream(of: Bool.self)
             var token: Int32 = 0

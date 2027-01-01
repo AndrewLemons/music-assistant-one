@@ -271,7 +271,7 @@ final class SystemMedia {
             var wanted: [(id: String, url: URL)] = []
             for item in items {
                 guard let id = item.artworkURL(server: server, pixels: pixels)?.absoluteString,
-                      let url = model?.artworkURL(for: item, pixels: pixels),
+                      let url = model?.artworkURL(for: item, pixels: SharedArtwork.pixels),
                       !wanted.contains(where: { $0.id == id }) else { continue }
                 wanted.append((id, url))
             }
@@ -281,7 +281,7 @@ final class SystemMedia {
             let kept = Set(wanted.map(\.id))
             sharedArtworkTask = (missing.map(\.id), Task { [weak self] in
                 for (id, url) in missing {
-                    let image = await ArtworkLoader.shared.image(url, pixels: pixels)
+                    let image = await ArtworkLoader.shared.image(url, pixels: SharedArtwork.pixels)
                     guard !Task.isCancelled else { return }
                     let saved = await Task.detached {
                         image.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }

@@ -5,55 +5,35 @@ import Testing
 import UIKit
 
 private actor PlaybackAPI: RemotePlaybackAPI {
-    nonisolated let events: AsyncStream<JSONValue>
-    private let continuation: AsyncStream<JSONValue>.Continuation
     var commands: [(String, [String: JSONValue])] = []
-    var connections = 0
     var activeQueue: JSONValue
-    var players: [JSONValue]
-    private var failingConnections = 0
-    private var failingCommands = 0
+    private var unreachable = false
 
-    func fail(connections: Int = 0, commands: Int = 0) {
-        failingConnections = connections
-        failingCommands = commands
-    }
-
-    init(queue: JSONValue, players: [JSONValue] = [remotePlayer]) {
-        self.players = players
+    init(queue: JSONValue) {
         activeQueue = queue
-        (events, continuation) = AsyncStream.makeStream()
     }
 
-    func connect(server _: ServerAddress, token: String, serverID _: String?) async throws -> JSONValue {
+    func disconnect() {
+        unreachable = true
+    }
+
+    func play(_ queue: JSONValue) {
+        activeQueue = queue
+    }
+
+    func command(
+        _ name: String,
+        args: [String: JSONValue],
+        addresses _: [ServerAddress],
+        token: String,
+        serverID _: String?
+    ) async throws -> JSONValue {
         #expect(token == "test-token")
-        connections += 1
-        if failingConnections > 0 {
-            failingConnections -= 1
+        if unreachable {
             throw URLError(.cannotConnectToHost)
         }
-        return .null
-    }
-
-    func command(_ name: String, args: [String: JSONValue]) async throws -> JSONValue {
-        if failingCommands > 0 {
-            failingCommands -= 1
-            throw URLError(.networkConnectionLost)
-        }
         commands.append((name, args))
-        switch name {
-        case "players/all": return .array(players)
-        case "player_queues/get_active_queue":
-            // MA also resolves protocol_parent_id here; the queue remains owned
-            // by its playable parent or group, never by the protocol child.
-            guard players.contains(where: { $0["player_id"] == args["player_id"] }) else { return .null }
-            return activeQueue
-        default: return .null
-        }
-    }
-
-    func disconnect() async {
-        continuation.finish()
+        return name == "player_queues/get_active_queue" ? activeQueue : .null
     }
 }
 
@@ -103,7 +83,6 @@ private func attributes(
         .contains {
             $0.0 == "player_queues/seek" && $0.1["queue_id"] == .string("new-group") && $0.1["position"] == .number(100)
         })
-    #expect(await api.connections == 1)
 }
 
 @MainActor @Test func remoteCommandsRequireKeychainCredentials() async throws {
@@ -111,7 +90,6 @@ private func attributes(
     let api = PlaybackAPI(queue: initial.queue)
     let session = RemotePlaybackSession(attributes: initial, api: api, readToken: { _ in nil })
     await #expect(throws: (any Error).self) { try await session.playback("play") }
-    #expect(await api.connections == 0)
     #expect(await api.commands.isEmpty)
 }
 
@@ -181,6 +159,26 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
     }
 }
 
+/// The extension has about 2 MB to spare. Decoding an enlarged cover there ended it without an error.
+@Test func preparedArtworkNeedsNoMemory() throws {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let side = CGFloat(SharedArtwork.pixels)
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
+    let draw: (UIGraphicsImageRendererContext) -> Void = { context in
+        UIColor.red.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+    }
+    let enlarged = CGSize(width: 1200, height: 1200)
+    let jpeg = renderer.jpegData(withCompressionQuality: 0.8, actions: draw)
+    _ = try RemoteArtwork.representation(data: jpeg, size: enlarged, availableMemory: 0)
+    let png = renderer.pngData(actions: draw)
+    #expect(throws: ArtworkRepresentation.ArtworkRepresentationError.self) {
+        try RemoteArtwork.representation(data: png, size: enlarged, availableMemory: 2_000_000)
+    }
+    _ = try RemoteArtwork.representation(data: png, size: enlarged, availableMemory: 50_000_000)
+}
+
 @Test func remoteArtworkRejectsInvalidImageData() {
     #expect(throws: ArtworkRepresentation.ArtworkRepresentationError.self) {
         try RemoteArtwork.representation(data: Data("not an image".utf8), size: CGSize(width: 64, height: 64))
@@ -210,10 +208,10 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
         queue: queue
     )
     var decoded = try JSONDecoder().decode(RemotePlaybackAttributes.self, from: JSONEncoder().encode(initial))
-    let expected = URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=1024")
-    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 1024) == expected)
+    let expected = URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512")
+    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 512) == expected)
     decoded.updateQueue(queue)
-    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 1024) == expected)
+    #expect(PlayerQueue(decoded.queue).current?.artworkURL(server: server, pixels: 512) == expected)
 }
 
 @Test func queueLevelArtworkSurvivesDonationAndRefresh() throws {
@@ -232,12 +230,12 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
     )
     value = try JSONDecoder().decode(RemotePlaybackAttributes.self, from: JSONEncoder().encode(value))
     #expect(PlayerQueue(value.queue).current?
-        .artworkURL(server: server, pixels: 1024) ==
-        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=1024"))
+        .artworkURL(server: server, pixels: 512) ==
+        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512"))
     value.updateQueue(queue)
     #expect(PlayerQueue(value.queue).current?
-        .artworkURL(server: server, pixels: 1024) ==
-        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=1024"))
+        .artworkURL(server: server, pixels: 512) ==
+        URL(string: "https://music.example.com/assistant/imageproxy/album-art?size=512"))
 }
 
 /// iOS keeps the extension off the local network, so the app shares the artwork it fetched.
@@ -305,9 +303,10 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
         addresses: [ServerAddress("http://192.168.1.10:8095"), ServerAddress("https://music.example.com/ma")],
         player: Player(remotePlayer), queue: PlayerQueue(base.queue)
     )
-    let onServer = try #require(URL(string: "http://192.168.1.10:8095/imageproxy/art?size=1024"))
+    let onServer = try #require(URL(string: "http://192.168.1.10:8095/imageproxy/art?size=512"))
     #expect(value.artworkSources(for: onServer).map(\.absoluteString) == [
-        "https://music.example.com/ma/imageproxy/art?size=1024", "http://192.168.1.10:8095/imageproxy/art?size=1024",
+        "https://music.example.com/ma/imageproxy/art?size=512&fmt=jpeg",
+        "http://192.168.1.10:8095/imageproxy/art?size=512&fmt=jpeg",
     ])
     let elsewhere = try #require(URL(string: "https://images.example.com/art"))
     #expect(value.artworkSources(for: elsewhere) == [elsewhere])
@@ -419,18 +418,18 @@ func remoteArtworkAcceptsPNGWithAndWithoutTransparency(opaque: Bool) throws {
 func failedRemoteCommandsSayWhy(denied: Bool) async throws {
     let initial = try attributes()
     let api = PlaybackAPI(queue: initial.queue)
-    await api.fail(connections: .max)
+    await api.disconnect()
     var outcomes: [RemoteControlReport.Outcome] = []
     let session = RemotePlaybackSession(
         attributes: initial, api: api, readToken: { _ in "test-token" }, relay: { _ in false },
         report: { outcomes.append($0) }, localNetworkDenied: { _ in denied }
     )
     await #expect(throws: URLError.self) { try await session.playback("pause") }
-    #expect(outcomes.last == (denied ? .localNetworkDenied : .unreachable))
+    #expect(outcomes == (denied ? [.interrupted, .unreachable, .localNetworkDenied] : [.interrupted, .unreachable]))
 }
 
-/// The system suspends the extension, which can leave a dead connection that looks open.
-@MainActor @Test func aDeadConnectionIsReplacedWithoutRepeatingTheCommand() async throws {
+/// The extension has little memory, so it never loads every player or keeps a connection.
+@MainActor @Test func aCommandWithoutTheAppIsOneRequest() async throws {
     let initial = try attributes()
     let api = PlaybackAPI(queue: initial.queue)
     var outcomes: [RemoteControlReport.Outcome] = []
@@ -438,12 +437,29 @@ func failedRemoteCommandsSayWhy(denied: Bool) async throws {
         attributes: initial, api: api, readToken: { _ in "test-token" }, relay: { _ in false },
         report: { outcomes.append($0) }
     )
-    try await session.playback("pause")
-    await api.fail(commands: 1)
     try await session.playback("next")
-    #expect(await api.connections == 2)
-    #expect(await api.commands.filter { $0.0 == "players/cmd/next" }.count == 1)
-    #expect(outcomes == [.server, .server])
+    #expect(await api.commands.map(\.0) == ["players/cmd/next"])
+    #expect(outcomes == [.interrupted, .server])
+}
+
+/// Speakers report a pause while they load the next song.
+@MainActor @Test func aSkipWithoutTheAppKeepsShowingPlaying() async throws {
+    let initial = try attributes()
+    let loading = initial.queue.merging([
+        "state": .string("idle"),
+        "current_item": .object(["duration": .number(100), "name": .string("Next Track")]),
+        "elapsed_time": .number(0),
+    ])
+    let api = PlaybackAPI(queue: loading)
+    let session = RemotePlaybackSession(
+        attributes: initial, api: api, readToken: { _ in "test-token" }, relay: { _ in false }, report: { _ in }
+    )
+    try await session.playback("next")
+    try await waitForPublication { session.queue.current?.name == "Next Track" }
+    #expect(session.queue.isPlaying)
+    #expect(session.queue.elapsed() < 1)
+    try await session.playback("pause")
+    try await waitForPublication { !session.queue.isPlaying }
 }
 
 @Test func lateRemoteCommandsAreIgnored() throws {
@@ -498,32 +514,8 @@ private actor ArtworkFetcher {
     #expect(await fetcher.attempts == 2)
 }
 
-@MainActor @Test func remoteSendspinProtocolUsesPlayableParentAndCurrentQueue() async throws {
-    let initial = try RemotePlaybackAttributes(
-        server: ServerAddress("http://127.0.0.1:8095"),
-        player: Player(remotePlayer.merging(["player_id": .string("sendspin-speaker"), "type": .string("protocol")])),
-        queue: PlayerQueue(attributes().queue)
-    )
-    let api = PlaybackAPI(queue: initial.queue, players: [remotePlayer, .object([
-        "player_id": .string("sendspin-speaker"), "type": .string("protocol"),
-        "protocol_parent_id": .string("selected-speaker"), "available": .bool(true),
-    ])])
-    let session = RemotePlaybackSession(attributes: initial, api: api, readToken: { _ in "test-token" })
-    for command in ["pause", "play", "next", "previous"] {
-        try await session.playback(command)
-    }
-    try await session.seek(to: 42)
-    let commands = await api.commands
-    #expect(commands.filter { $0.0.hasPrefix("players/cmd/") }.allSatisfy {
-        $0.1["player_id"] == .string("selected-speaker")
-    })
-    #expect(commands.contains { $0.0 == "player_queues/seek" && $0.1["queue_id"] == .string("group-leader") })
-    #expect(session.devices.first?.id == "selected-speaker")
-    #expect(session.attributes.id == initial.id)
-}
-
 @MainActor @Test func remoteCommandsRespectSourceCapabilities() async throws {
-    let initial = try attributes()
+    var initial = try attributes()
     let unsupported = remotePlayer.merging([
         "active_source": .string("input"),
         "source_list": .array([.object([
@@ -531,7 +523,8 @@ private actor ArtworkFetcher {
             "can_next_previous": .bool(false),
         ])]),
     ])
-    let api = PlaybackAPI(queue: initial.queue, players: [unsupported])
+    initial.updatePlayer(Player(unsupported))
+    let api = PlaybackAPI(queue: initial.queue)
     let session = RemotePlaybackSession(attributes: initial, api: api, readToken: { _ in "test-token" })
     for command in ["pause", "play", "next", "previous"] {
         await #expect(throws: (any Error).self) { try await session.playback(command) }
@@ -613,16 +606,16 @@ private actor ArtworkFetcher {
     let initial = RemotePlaybackAttributes(server: server, player: Player(remotePlayer), queue: queue)
     let api = PlaybackAPI(queue: queue.raw)
     let image = try #require(Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA4AAAAvAUAAAAcQEf0PRET/Aw=="))
-    let expected = try #require(URL(string: "http://127.0.0.1:8095/imageproxy/\(imageID)?size=1024"))
+    let expected = try #require(URL(string: "http://127.0.0.1:8095/imageproxy/\(imageID)?size=512"))
     let session = RemotePlaybackSession(attributes: initial, api: api, readToken: { _ in "test-token" }, fetchArtwork: {
-        #expect($0 == expected)
+        #expect($0.absoluteString == expected.absoluteString + "&fmt=jpeg")
         return image
     })
-    try await session.playback("pause")
+    try await session.seek(to: 10)
     try await waitForPublication { session.content?.artwork != nil }
     #expect(session.content?.artwork?.id == expected.absoluteString)
     #expect(PlayerQueue(session.attributes.queue).current?.name == "Sendspin Track")
-    #expect(PlayerQueue(session.attributes.queue).current?.artworkURL(server: server, pixels: 1024) == expected)
+    #expect(PlayerQueue(session.attributes.queue).current?.artworkURL(server: server, pixels: 512) == expected)
 }
 
 @MainActor @Test func remotePrimaryWaitsForForegroundAndPlayerChangesEndOldSession() async throws {

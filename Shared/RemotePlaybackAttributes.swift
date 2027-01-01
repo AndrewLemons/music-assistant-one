@@ -59,8 +59,9 @@
             (serverURLs ?? [serverURL]).compactMap { try? ServerAddress($0.absoluteString) }
         }
 
-        /// Covers the Lock Screen's enlarged artwork without the original, which can be tens of megabytes.
-        static let artworkPixels = 1024
+        /// What the extension asks the server for. The system allows it little memory, so this is
+        /// smaller than what the app prepares; see `SharedArtwork`.
+        static let artworkPixels = 512
 
         /// Identifies the current song's artwork, and is its address on the server.
         var artworkURL: URL? {
@@ -75,7 +76,11 @@
             let base = serverURL.absoluteString + "/"
             guard url.absoluteString.hasPrefix(base) else { return [url] }
             let path = url.absoluteString.dropFirst(base.count)
-            return addresses.compactMap { URL(string: $0.baseURL.absoluteString + "/" + path) }
+            // JPEG needs no decoding in the extension, which has little memory.
+            return addresses.compactMap { address in
+                URL(string: address.baseURL.absoluteString + "/" + path)?
+                    .appending(queryItems: [URLQueryItem(name: "fmt", value: "jpeg")])
+            }
         }
 
         mutating func updatePlayer(_ player: Player) {

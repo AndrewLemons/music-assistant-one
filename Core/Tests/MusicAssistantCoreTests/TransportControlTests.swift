@@ -227,7 +227,10 @@ private let target = TransportControl.Target(queueID: "room", playerID: "room")
     server.release()
     try await waitUntil { server.waiting == 0 }
     transport.update(queue(current: "d", elapsed: 0, at: .now))
-    try await waitUntil { transport.predictions.isEmpty }
+    try await waitUntil {
+        transport.update(queue(current: "d", elapsed: 0, at: .now))
+        return transport.predictions.isEmpty
+    }
 }
 
 @MainActor @Test func playPauseIsLatestWins() async throws {
@@ -453,4 +456,46 @@ func queueScopedCommandsResolveRoutingAtExecution(_ command: TransportControl.Co
                 ? .object(["queue_id": .string("regrouped"), "active": .bool(true)]) : .array([])
         }
     }
+}
+
+/// Speakers stop for a second or two between songs. That showed as paused after every skip.
+@Test func skippingKeepsShowingPlaying() {
+    var prediction = TransportPrediction()
+    prediction.item = .init(.init(entry: entries[1], index: 1), issued: start, sequence: 1)
+    prediction.keepsPlaying = .init(true, issued: start, sequence: 1, grace: 8, timeout: 20)
+    prediction.acknowledge(1, at: start + 0.2)
+    // The new song arrives while the server still reports the old play state.
+    prediction.reconcile(with: queue(current: "b"), at: start + 0.5)
+    #expect(prediction.item == nil)
+    #expect(prediction.keepsPlaying != nil)
+    let loading = queue(current: "b", playing: false, elapsed: 0, at: start + 1)
+    prediction.reconcile(with: loading, at: start + 1)
+    let shown = prediction.applied(to: loading)
+    #expect(shown.isPlaying)
+    #expect(shown.elapsed(at: start + 3) == 0, "The clock waits for the speaker")
+    prediction.reconcile(with: queue(current: "b", elapsed: 0, at: start + 3), at: start + 3)
+    #expect(prediction.isEmpty)
+}
+
+@Test func aSpeakerThatStaysPausedAfterASkipIsShownPaused() {
+    var prediction = TransportPrediction()
+    prediction.keepsPlaying = .init(true, issued: start, sequence: 1, grace: 8, timeout: 20)
+    prediction.acknowledge(1, at: start)
+    prediction.reconcile(with: queue(current: "b", playing: false), at: start + 9)
+    #expect(prediction.isEmpty)
+}
+
+@MainActor @Test func pausingAfterASkipShowsPaused() {
+    let server = Server()
+    let transport = control(server)
+    transport.update(queue(current: "a"))
+    transport.skip(1, target: target, entries: entries, complete: true)
+    #expect(transport.displayed(queue(current: "a", playing: false))?.isPlaying == true)
+    transport.setPlaying(false, target: target)
+    #expect(transport.displayed(queue(current: "a"))?.isPlaying == false)
+    // Skipping while paused doesn't claim that music plays.
+    transport.cancel()
+    transport.update(queue(current: "a", playing: false))
+    transport.skip(1, target: target, entries: entries, complete: true)
+    #expect(transport.displayed(queue(current: "a", playing: false))?.isPlaying == false)
 }

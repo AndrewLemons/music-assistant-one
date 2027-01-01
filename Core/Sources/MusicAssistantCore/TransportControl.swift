@@ -152,12 +152,14 @@ public final class TransportControl {
 
     public func setPlaying(_ playing: Bool, target: Target) {
         enqueue(.playing(playing, stop: false), target: target) { prediction, sequence, date in
+            prediction.keepsPlaying = nil
             prediction.playing = .init(playing, issued: date, sequence: sequence, grace: grace, timeout: timeout)
         }
     }
 
     public func stop(target: Target) {
         enqueue(.playing(false, stop: true), target: target) { prediction, sequence, date in
+            prediction.keepsPlaying = nil
             prediction.playing = .init(false, issued: date, sequence: sequence, grace: grace, timeout: timeout)
         }
     }
@@ -193,21 +195,33 @@ public final class TransportControl {
             repeatMode: shown?.repeatMode ?? "off",
             complete: complete
         )
+        let playing = shown?.isPlaying == true
         enqueue(.skip(offset), target: target) { prediction, sequence, date in
             guard let destination else { return }
             prediction.item = .init(
                 .init(entry: destination.entry, index: destination.index),
                 issued: date, sequence: sequence, grace: grace, timeout: timeout
             )
+            if playing {
+                prediction.keepsPlaying = .init(
+                    true, issued: date, sequence: sequence, grace: startGrace, timeout: startTimeout
+                )
+            }
         }
     }
 
     public func select(_ entry: QueueEntry, index: Int?, target: Target) {
+        let playing = displayed(confirmed[target.queueID], fallbackID: target.queueID)?.isPlaying == true
         enqueue(.select(entry.id), target: target) { prediction, sequence, date in
             prediction.item = .init(
                 .init(entry: entry, index: index),
                 issued: date, sequence: sequence, grace: grace, timeout: timeout
             )
+            if playing {
+                prediction.keepsPlaying = .init(
+                    true, issued: date, sequence: sequence, grace: startGrace, timeout: startTimeout
+                )
+            }
         }
     }
 
@@ -244,6 +258,7 @@ public final class TransportControl {
             prediction.item = .init(
                 .init(media: media), issued: date, sequence: sequence, grace: startGrace, timeout: startTimeout
             )
+            prediction.keepsPlaying = nil
             prediction.playing = .init(
                 true, issued: date, sequence: sequence, grace: startGrace, timeout: startTimeout
             )
