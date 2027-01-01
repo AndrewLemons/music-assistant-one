@@ -161,7 +161,9 @@ public struct Player: Identifiable, Sendable, Equatable {
     }
 
     public var name: String {
-        raw["name"].string ?? raw["display_name"].string ?? "Player"
+        let name = raw["name"].string ?? raw["display_name"].string ?? "Player"
+        // Other apps need to know what this player is. Here, the device's own name is enough.
+        return isSharedDevice && name.hasSuffix(Self.nameSuffix) ? String(name.dropLast(Self.nameSuffix.count)) : name
     }
 
     public var provider: String {
@@ -199,6 +201,8 @@ public struct Player: Identifiable, Sendable, Equatable {
 
     /// How this app describes itself when it registers as a player.
     public static let manufacturer = "Music Assistant One"
+    /// Follows the device's name when it registers.
+    public static let nameSuffix = " · Music Assistant One"
 
     public func represents(localPlayerID: String?) -> Bool {
         guard let localPlayerID else { return false }

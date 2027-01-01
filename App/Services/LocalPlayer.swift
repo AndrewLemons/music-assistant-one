@@ -65,7 +65,7 @@ final class LocalPlayer {
                 let name = UIDevice.current.name
             #endif
             let player = try SendspinClient(
-                identity: device.identity, name: "\(name) · Music Assistant One", roles: [.playerV1, .metadataV1],
+                identity: device.identity, name: name + Player.nameSuffix, roles: [.playerV1, .metadataV1],
                 deviceInfo: DeviceInfo(
                     productName: "Mobile Application",
                     manufacturer: Player.manufacturer,

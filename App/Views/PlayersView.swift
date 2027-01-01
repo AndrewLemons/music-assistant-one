@@ -115,7 +115,8 @@ private struct SpeakerRow: View {
                     PlayerRowLabel(
                         name: player.name,
                         detail: detail,
-                        symbol: player.members.count > 1 ? "hifispeaker.2.fill" : "hifispeaker.fill",
+                        symbol: player.members.count > 1 ? "hifispeaker.2.fill" : player.isSharedDevice ?
+                            "macbook.and.iphone" : "hifispeaker.fill",
                         isActive: player.available,
                         isSelected: isSelected
                     )
