@@ -171,9 +171,10 @@ private struct CardArtwork: View {
     var body: some View {
         Group {
             if let image {
-                Image(decorative: image, scale: 1).resizable().scaledToFill()
+                Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Image(systemName: "music.note")
+                // Tells artwork that never arrived from artwork the card couldn't read.
+                Image(systemName: song.thumbnail == nil ? "music.note" : "photo")
                     .font(.system(size: size * 0.45)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.quaternary)
@@ -186,17 +187,19 @@ private struct CardArtwork: View {
 
     /// Only what the card's own data holds. Anything slow or unavailable here, such as the
     /// Keychain, could keep iOS from drawing the card.
-    private var image: CGImage? {
+    private var image: UIImage? {
         song.thumbnail.flatMap(decode)
     }
 
-    /// Live Activities reject images much larger than they appear.
-    private func decode(_ data: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: size * 3,
-        ] as CFDictionary)
+    /// iOS doesn't draw an image in a Live Activity that is larger than its place there, in points
+    /// or pixels, even if `resizable` would shrink it. The simulator does.
+    private func decode(_ data: Data) -> UIImage? {
+        let scale: CGFloat = 2
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceThumbnailMaxPixelSize: size * scale,
+              ] as CFDictionary) else { return nil }
+        return UIImage(cgImage: image, scale: scale, orientation: .up)
     }
 }

@@ -1,5 +1,6 @@
 #if os(iOS)
     import ActivityKit
+    import CryptoKit
     import Foundation
     import ImageIO
     import MusicAssistantCore
@@ -122,7 +123,18 @@
         }
 
         func hasThumbnail(_ id: String) -> Bool {
-            thumbnails[id] != nil
+            thumbnails[Self.key(id)] != nil
+        }
+
+        /// The size of the artwork the card holds now, or nil without any.
+        var artworkBytes: Int? {
+            presenter.current?.state.song.thumbnail?.count
+        }
+
+        /// Artwork addresses can be long, and the card's data has little room.
+        private static func key(_ id: String) -> String {
+            guard id.utf8.count > 16 else { return id }
+            return SHA256.hash(data: Data(id.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         }
 
         /// Encodes artwork for the card. Call `update` to show it.
@@ -136,11 +148,16 @@
             if thumbnails.count >= 12 {
                 thumbnails = thumbnails.filter { [latest?.song.artworkID, latest?.next?.artworkID].contains($0.key) }
             }
-            thumbnails[id] = data
+            thumbnails[Self.key(id)] = data
         }
 
         private func complete(_ state: State) -> State {
             var state = state
+            state.song.artworkID = state.song.artworkID.map(Self.key)
+            if var next = state.next {
+                next.artworkID = next.artworkID.map(Self.key)
+                state.next = next
+            }
             state.song.thumbnail = state.song.artworkID.flatMap { thumbnails[$0] }
             return state.fitting()
         }
@@ -252,7 +269,7 @@
             Song(
                 title: String(item.name.prefix(80)), subtitle: String(item.subtitle.prefix(80)),
                 duration: duration.isFinite ? max(0, duration) : 0,
-                artworkID: artworkID.flatMap { $0.utf8.count <= 400 ? $0 : nil }
+                artworkID: artworkID
             )
         }
 
@@ -279,17 +296,13 @@
             return Artwork(id: id, thumbnail: thumbnail)
         }
 
-        /// The sharpest small copy that fits in the card's data. HEIC is about half the size of
-        /// JPEG, but may be unavailable while the app is off screen.
-        nonisolated static func thumbnail(_ image: CGImage, limit: Int = 1500) -> Data? {
-            for type in [UTType.heic, .jpeg] {
-                for pixels in [144, 112, 80, 56, 40, 28] {
-                    guard let small = resized(image, pixels: pixels) else { continue }
-                    for quality in [0.7, 0.5, 0.35, 0.2] {
-                        guard let data = encoded(small, type: type, quality: quality) else { break }
-                        if data.count <= limit {
-                            return data
-                        }
+        /// The sharpest small copy that fits in the card's data. JPEG, which any process can read.
+        nonisolated static func thumbnail(_ image: CGImage, limit: Int = 2000) -> Data? {
+            for pixels in [96, 80, 64, 48, 32] {
+                guard let small = resized(image, pixels: pixels) else { continue }
+                for quality in [0.7, 0.5, 0.35, 0.25] {
+                    if let data = encoded(small, quality: quality), data.count <= limit {
+                        return data
                     }
                 }
             }
@@ -313,9 +326,9 @@
             return context.makeImage()
         }
 
-        private nonisolated static func encoded(_ image: CGImage, type: UTType, quality: Double) -> Data? {
+        private nonisolated static func encoded(_ image: CGImage, quality: Double) -> Data? {
             let data = NSMutableData()
-            guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)
+            guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
             else { return nil }
             CGImageDestinationAddImage(
                 destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary
