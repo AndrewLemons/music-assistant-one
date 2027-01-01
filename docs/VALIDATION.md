@@ -151,7 +151,17 @@ Validated on a physical iPhone 17 (iOS 27) against a live Music Assistant 2.10.9
 - Startup, skipping, Airplane Mode look-ahead, capability-driven volume, Library Play/Shuffle, sorting, the accent setting, and the Settings server row behaved as intended.
 - Scrubbing on This Device and on the remote Sendspin player works, including near the end of a song. Field traces (the opt-in `PlaybackDiagnostics` user default) found three defects that automated tests had missed: a native `Slider` ending and restarting its drag whenever a speaker rebuilt its stream (one drag sent a dozen seeks), the Now Playing sheet claiming drags, and AVFoundation seeking native FLAC files to the wrong audio while reporting the requested time. The scrubber now owns its gesture, and complete files are FLAC in MP4.
 - The audible seek probe (`scripts/playback-research/seek-accuracy`) measures decoded audio, not the reported clock: native FLAC hit 2 of 5 targets, FLAC in MP4 all 5.
-- Open: on iOS 27, Lock Screen artwork and controls for a remote Sendspin player still fail on device (title only; commands do nothing). Not revalidated: AirPlay routes, interruption recovery (calls, Siri), and long drives with real cellular dead zones.
+- Open: on iOS 27, Lock Screen artwork and controls for a remote Sendspin player failed on device (title only; commands did nothing). Addressed on January 1, 2027, below; not yet confirmed on a device. Not revalidated: AirPlay routes, interruption recovery (calls, Siri), and long drives with real cellular dead zones.
+
+## Sign-in, addresses, and remote artwork (January 1, 2027)
+
+Exercised on iPhone 18 Pro and iPad Pro simulators against the seeded Music Assistant 2.11.3 review server.
+
+- Signing in replaced the short sign-in session with a one-year token and revoked the session. Revoking the token on the server showed **Sign In Again** with the server and username filled in; a wrong password was explained, and signing in again kept the queue and downloads. Signing out revoked the token.
+- With the usual address cut off, the app reconnected through the away address. Repeated cold launches exposed a race between the first connection and the foreground refresh that could leave the app offline until **Retry**; six of six launches connected after the fix.
+- The iPad, made available to other devices, was played to and skipped from the iPhone. Artwork appeared in the mini player, Now Playing, and the queue on both.
+- HTTP to private, Tailscale (`100.64.0.0/10`, `ts.net`), `.lan`, and `.home.arpa` addresses is allowed by App Transport Security; other hosts need HTTPS.
+- Simulator tests cover the shared artwork, command relay, and expiry. **Open:** the system never presents remote media sessions in the simulator, so Lock Screen artwork and controls for speakers still need a physical iPhone on iOS 27, with the app in the foreground, suspended, and with and without an away address.
 
 ## Music Assistant 2.11.3 (December 31, 2026)
 
