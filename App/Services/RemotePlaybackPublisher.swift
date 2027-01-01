@@ -24,10 +24,12 @@
         private var desired: RemotePlaybackAttributes?
         private var revision = 0
         private var worker: Task<Void, Never>?
+        private var retry: Task<Void, Never>?
         private var session: (any RemotePlaybackPublication)?
         private let recover: () async throws -> [any RemotePlaybackPublication]
         private let start: (RemotePlaybackAttributes) async throws -> any RemotePlaybackPublication
         private let isForeground: () -> Bool
+        private let retryDelay: Duration
         private var requestedPrimary = false
         private var recoveredSessions = false
         private let logger = Logger(subsystem: "com.lemonyclick.music-assistant-one", category: "RemotePlayback")
@@ -39,22 +41,26 @@
             start: @escaping (RemotePlaybackAttributes) async throws -> any RemotePlaybackPublication = {
                 try await RemoteMediaSession.start(attributes: $0)
             },
-            isForeground: @escaping () -> Bool = { UIApplication.shared.applicationState == .active }
+            isForeground: @escaping () -> Bool = { UIApplication.shared.applicationState == .active },
+            retryDelay: Duration = .seconds(1)
         ) {
             self.recover = recover
             self.start = start
             self.isForeground = isForeground
+            self.retryDelay = retryDelay
         }
 
         func update(_ attributes: RemotePlaybackAttributes?) {
             desired = attributes
             revision += 1
+            retry?.cancel()
             guard worker == nil else { return }
             worker = Task { [weak self] in await self?.reconcile() }
         }
 
         private func reconcile() async {
             defer { worker = nil }
+            var failures = 0
             repeat {
                 let currentRevision = revision
                 let target = desired
@@ -86,13 +92,21 @@
                             requestedPrimary = isForeground()
                         }
                     }
+                    failures = 0
                 } catch {
+                    failures += 1
                     PlaybackDiagnostics.log("remote session update failed: \(error)")
                     logger
                         .error("Remote playback session update failed: \(error.localizedDescription, privacy: .public)")
                 }
                 if currentRevision == revision {
-                    return
+                    // A lost update would leave the Lock Screen on an old song or without artwork.
+                    guard failures > 0, failures < 3, !Task.isCancelled else { return }
+                    let delay = retryDelay * failures
+                    let pause = Task<Void, Never> { try? await Task.sleep(for: delay) }
+                    retry = pause
+                    await pause.value
+                    retry = nil
                 }
             } while !Task.isCancelled
         }

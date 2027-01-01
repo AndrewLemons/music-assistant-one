@@ -1812,6 +1812,16 @@ final class AppModel {
         return ([], 0, false)
     }
 
+    /// The songs a skip or two away on the selected speaker, most likely first.
+    var neighboringItems: [MediaItem] {
+        guard let queue else { return [] }
+        let entries = skipEntries(queueID: queue.id).entries
+        guard let index = entries.firstIndex(where: {
+            $0.id == queue.raw["current_item"]["queue_item_id"].string
+        }) else { return [] }
+        return [index + 1, index + 2, index - 1].filter(entries.indices.contains).map { entries[$0].media }
+    }
+
     /// Keeps a few songs on each side of the confirmed current song. Reads at most one page.
     private func refreshSkipWindow(force: Bool = false) {
         guard connection == .connected, !isDemo,
@@ -1842,6 +1852,8 @@ final class AppModel {
             ]), !Task.isCancelled, generation == epoch, skipWindowRevision == revision else { return }
             let entries = (result["items"] == .null ? result.array : result["items"].array).map(QueueEntry.init)
             skipWindow = (confirmed.id, offset, entries)
+            // Neighboring artwork can now be prepared for the Lock Screen.
+            systemMedia?.update()
         }
     }
 

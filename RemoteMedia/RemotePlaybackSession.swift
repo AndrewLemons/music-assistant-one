@@ -391,7 +391,8 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
 
     private func loadArtwork() {
         let url = attributes.artworkURL
-        if let url, url != artworkURL || artworkData == nil, attributes.sharedArtworkID == url.absoluteString,
+        // The app shares artwork before the song needs it, and says so when it arrives later.
+        if let url, url != artworkURL || (artworkData == nil && attributes.sharedArtworkID == url.absoluteString),
            let data = sharedArtwork(url.absoluteString)
         {
             RemoteDiagnostics.log("artwork shared bytes=\(data.count)")
@@ -405,6 +406,7 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
         artworkURL = url
         artworkData = nil
         guard let url else { artworkTask = nil; return }
+        let sources = attributes.artworkSources(for: url)
         // Publish artwork only after fetching and validating it. A transient network failure
         // must not poison NowPlaying's cache for an otherwise stable artwork identifier.
         artworkTask = Task { [weak self, fetchArtwork] in
@@ -413,7 +415,7 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
                     if attempt > 0 {
                         try await Task.sleep(for: .seconds(attempt))
                     }
-                    let data = try await fetchArtwork(url)
+                    let data = try await Self.firstArtwork(from: sources, fetch: fetchArtwork)
                     _ = try RemoteArtwork.representation(data: data, size: CGSize(width: 512, height: 512))
                     try Task.checkCancellation()
                     guard let self, artworkURL == url else { return }
@@ -434,6 +436,20 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
             }
             self?.artworkTask = nil
         }
+    }
+
+    private nonisolated static func firstArtwork(
+        from sources: [URL],
+        fetch: @Sendable (URL) async throws -> Data
+    ) async throws -> Data {
+        var failure: (any Error)?
+        for source in sources {
+            do { return try await fetch(source) } catch {
+                try Task.checkCancellation()
+                failure = failure ?? error
+            }
+        }
+        throw failure ?? URLError(.badURL)
     }
 
     private func scheduleRefresh() {

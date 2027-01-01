@@ -25,8 +25,8 @@ final class SystemMedia {
         private var commandReceiver: Int32?
         private var showsRemotePlayback = false
         private var backgroundTask = UIBackgroundTaskIdentifier.invalid
-        private var sharedArtworkID: String?
-        private var sharedArtworkTask: (id: String, task: Task<Void, Never>)?
+        private var sharedArtworkIDs: Set<String> = []
+        private var sharedArtworkTask: (ids: [String], task: Task<Void, Never>)?
     #endif
     private var observers: [NSObjectProtocol] = []
     init(model: AppModel) {
@@ -162,8 +162,9 @@ final class SystemMedia {
                             player: player,
                             queue: queue
                         )
-                        shareArtwork(of: item, as: attributes.artworkURL?.absoluteString)
-                        attributes.sharedArtworkID = sharedArtworkID
+                        let artworkID = attributes.artworkURL?.absoluteString
+                        shareArtwork(of: [item] + model.neighboringItems, server: saved.address)
+                        attributes.sharedArtworkID = artworkID.flatMap { sharedArtworkIDs.contains($0) ? $0 : nil }
                         publisher?.update(attributes)
                         showsRemotePlayback = true
                     } else {
@@ -261,26 +262,49 @@ final class SystemMedia {
             return true
         }
 
-        /// Gives the remote-media extension the artwork it usually can't fetch itself. Publishing
-        /// again afterwards tells it the artwork is there.
-        private func shareArtwork(of item: MediaItem, as id: String?) {
-            guard let id, mayLoad(id), id != sharedArtworkID, id != sharedArtworkTask?.id else { return }
+        /// Gives the remote-media extension artwork it may not be able to fetch itself: the current
+        /// song's first, then its neighbors', ready for the next skip. Publishing again tells it
+        /// when the current song's artwork arrived late.
+        @available(iOS 27, *)
+        private func shareArtwork(of items: [MediaItem], server: ServerAddress) {
+            let pixels = RemotePlaybackAttributes.artworkPixels
+            var wanted: [(id: String, url: URL)] = []
+            for item in items {
+                guard let id = item.artworkURL(server: server, pixels: pixels)?.absoluteString,
+                      let url = model?.artworkURL(for: item, pixels: pixels),
+                      !wanted.contains(where: { $0.id == id }) else { continue }
+                wanted.append((id, url))
+            }
+            let missing = wanted.filter { !sharedArtworkIDs.contains($0.id) && mayLoad($0.id) }
+            guard !missing.isEmpty, missing.map(\.id) != sharedArtworkTask?.ids else { return }
             sharedArtworkTask?.task.cancel()
-            guard let url = model?.artworkURL(for: item, pixels: 512) else { return }
-            sharedArtworkTask = (id, Task { [weak self] in
-                let image = await ArtworkLoader.shared.image(url, pixels: 512)
-                let saved = await Task.detached {
-                    image.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }
-                        .map { SharedArtwork(id: id, data: $0).save() } ?? false
-                }.value
-                guard !Task.isCancelled, let self else { return }
-                sharedArtworkTask = nil
-                guard saved else {
-                    artworkRetry[id] = .now + 30
-                    return
+            let kept = Set(wanted.map(\.id))
+            sharedArtworkTask = (missing.map(\.id), Task { [weak self] in
+                for (id, url) in missing {
+                    let image = await ArtworkLoader.shared.image(url, pixels: pixels)
+                    guard !Task.isCancelled else { return }
+                    let saved = await Task.detached {
+                        image.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }
+                            .map { SharedArtwork.save($0, id: id) } ?? false
+                    }.value
+                    guard !Task.isCancelled, let self else { return }
+                    if saved {
+                        sharedArtworkIDs.insert(id)
+                    } else {
+                        artworkRetry[id] = .now + 30
+                    }
+                    // Keeps an update from restarting this task for what it still has to load.
+                    sharedArtworkTask?.ids.removeAll { $0 == id }
+                    if saved, id == wanted.first?.id {
+                        update()
+                        guard !Task.isCancelled else { return }
+                    }
                 }
-                sharedArtworkID = id
-                update()
+                guard let self else { return }
+                // Without suspending, so this can't erase artwork a newer task just saved.
+                SharedArtwork.keepOnly(kept)
+                sharedArtworkIDs.formIntersection(kept)
+                sharedArtworkTask = nil
             })
         }
     #endif
@@ -330,7 +354,7 @@ final class SystemMedia {
             showsRemotePlayback = false
             // Signing out erases what was shared, so share it again next time.
             sharedArtworkTask?.task.cancel(); sharedArtworkTask = nil
-            sharedArtworkID = nil
+            sharedArtworkIDs = []
         #endif
         clearLocal()
     }
