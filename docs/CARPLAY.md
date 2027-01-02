@@ -9,7 +9,7 @@ The CarPlay app has four tabs: **Home** (the same shelves as on iPhone), **Playl
 
 ## Signing
 
-Apple approved the **CarPlay audio** entitlement for this app in January 2027, so device builds include it through `APP_IOS_ENTITLEMENTS` in `Config/Version.xcconfig`. **CarPlay Audio App** must stay enabled for the app's identifier in Certificates, Identifiers & Profiles.
+Apple approved the **CarPlay audio** entitlement for this app in January 2027, so device builds include it through `APP_IOS_ENTITLEMENTS` in `Config/Version.xcconfig`. **CarPlay Audio App** must stay enabled for the app's identifier, `com.lemonyclick.orchestrion`, in Certificates, Identifiers & Profiles.
 
 The approval belongs to one developer team. To run on your own iPhone with another team, turn CarPlay off in `Config/Signing.local.xcconfig`, or signing fails:
 

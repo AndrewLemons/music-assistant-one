@@ -1,7 +1,7 @@
 MARKETING_VERSION = 0.1.6 // x-release-please-version
 // CI assigns the build number when it uploads (see docs/RELEASING.md); local builds use 1.
 CURRENT_PROJECT_VERSION = 1
-APP_BUNDLE_ID = com.lemonyclick.music-assistant-one
+APP_BUNDLE_ID = com.lemonyclick.orchestrion
 // Teams without Apple's CarPlay approval: set RemotePlayback.entitlements in Signing.local.xcconfig (see docs/CARPLAY.md).
 APP_IOS_ENTITLEMENTS = App/Resources/CarPlay.entitlements
 #include? "Signing.local.xcconfig"

@@ -8,8 +8,8 @@ Run `make bootstrap` before building. Use Xcode 27 for the iOS 27 extension. Exp
 
 The repository is maintained by [Andrew Lemons (@AndrewLemons)](https://github.com/AndrewLemons). Official App Store releases are published through the **Lemony Click, LLC** Apple Developer account. Contributors use their own development teams for local signing.
 
-- App: `com.lemonyclick.music-assistant-one` on macOS and iOS.
-- UI tests: `com.lemonyclick.music-assistant-one.uitests`. Xcode manages its test runner; do not create an App Store record for tests.
+- App: `com.lemonyclick.orchestrion` on macOS and iOS.
+- UI tests: `com.lemonyclick.orchestrion.uitests`. Xcode manages its test runner; do not create an App Store record for tests.
 - Team: set your own team in ignored `Config/Signing.local.xcconfig`.
 - Version/build: `MARKETING_VERSION` in `Config/Version.xcconfig` comes from the release PR. CI assigns the build number at upload. For a manual upload, pass `CURRENT_PROJECT_VERSION=<n>` higher than every existing build (the highest `builds/<n>` tag or App Store Connect build), or the upload is rejected. See [release maintenance](RELEASING.md#build-numbers).
 - Minimum systems: macOS 26 and iOS/iPadOS 26. SDK version and minimum supported OS are separate settings.
@@ -73,7 +73,7 @@ The final ZIP is created **after** stapling. Keep the archive and dSYMs for cras
 
 ## iOS: archive, TestFlight, App Store
 
-1. In Apple Developer Certificates, Identifiers & Profiles, ensure the explicit App ID `com.lemonyclick.music-assistant-one` belongs to the team. Automatic signing may already have registered it during a build.
+1. In Apple Developer Certificates, Identifiers & Profiles, ensure the explicit App ID `com.lemonyclick.orchestrion` belongs to the team. Automatic signing may already have registered it during a build.
 2. Create an iOS app record in **App Store Connect → My Apps → +**. Select the matching bundle ID, display name, primary language, and a private SKU such as `orchestrion`. The bundle ID becomes fixed after the first uploaded build. The same identifier can support a later macOS platform under a universal-purchase record.
 3. Connect an iPhone/iPad, enable Developer Mode if prompted, select it in Xcode, and test. A simulator cannot establish physical-device background audio or signing behavior.
 4. Select **Any iOS Device (arm64)** or another generic iOS device destination, then **Product → Archive**. Use the app scheme, not a test scheme.
