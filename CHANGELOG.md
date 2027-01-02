@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.2.0](https://github.com/AndrewLemons/music-assistant-one/compare/v0.1.6...v0.2.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* Independent playback and new downloads require the protocol 3 companion, targeting Music Assistant 2.10.9. Complete lossless files now use FLAC in MP4. Existing native FLAC downloads remain playable until a validated replacement is available; ordinary servers retain Sendspin fallback.
+
+### Features
+
+* **carplay:** browse and play music from the car's screen ([#33](https://github.com/AndrewLemons/music-assistant-one/issues/33)) ([1ab2b39](https://github.com/AndrewLemons/music-assistant-one/commit/1ab2b392cdfc2d270e467e0b8f39052d1e7ffd94))
+* **carplay:** turn on CarPlay for iPhone builds ([#35](https://github.com/AndrewLemons/music-assistant-one/issues/35)) ([728a6de](https://github.com/AndrewLemons/music-assistant-one/commit/728a6dee1efe338bbecc3a0903c74ebf902e1b76))
+* create and manage playlists, and match the volume slider to the scrubber ([#45](https://github.com/AndrewLemons/music-assistant-one/issues/45)) ([be7430b](https://github.com/AndrewLemons/music-assistant-one/commit/be7430b8d8208705ecde5458f2b9bcb1a7be6244))
+* **ios:** control speakers from the Lock Screen when the system's player can't ([#41](https://github.com/AndrewLemons/music-assistant-one/issues/41)) ([91de102](https://github.com/AndrewLemons/music-assistant-one/commit/91de1027b53e430bc521a53da356c72063abafae))
+* polish playback, controls, and library ([#12](https://github.com/AndrewLemons/music-assistant-one/issues/12)) ([d4ac6ba](https://github.com/AndrewLemons/music-assistant-one/commit/d4ac6bad0dde8a3d5859ec2c9e74fbdc83260857))
+* **server:** support Music Assistant 2.11.3 ([#30](https://github.com/AndrewLemons/music-assistant-one/issues/30)) ([4c3855d](https://github.com/AndrewLemons/music-assistant-one/commit/4c3855d8bd0a144dbf7f35b9e232bb6cb7242d8c))
+* stay signed in, change servers in place, and show artwork for remote speakers ([#32](https://github.com/AndrewLemons/music-assistant-one/issues/32)) ([29f6fb7](https://github.com/AndrewLemons/music-assistant-one/commit/29f6fb7b8083005357bd24f0f110cb3fc9a6ffc4))
+
+
+### Bug Fixes
+
+* **ios:** keep Lock Screen controls and artwork working for speakers ([#40](https://github.com/AndrewLemons/music-assistant-one/issues/40)) ([9c5c7cf](https://github.com/AndrewLemons/music-assistant-one/commit/9c5c7cf6fffcb2808265291d8dc055d82909afbc))
+* **ios:** make Lock Screen controls for speakers more reliable ([#36](https://github.com/AndrewLemons/music-assistant-one/issues/36)) ([cd2b2f5](https://github.com/AndrewLemons/music-assistant-one/commit/cd2b2f508386b59cd566777acfb7de4d85412502))
+* **ios:** show artwork on the Lock Screen as soon as a song changes ([#38](https://github.com/AndrewLemons/music-assistant-one/issues/38)) ([e1d680d](https://github.com/AndrewLemons/music-assistant-one/commit/e1d680da1afa058679785ceaabbba9b90b1c8c85))
+* **ios:** show artwork on the Lock Screen card ([#42](https://github.com/AndrewLemons/music-assistant-one/issues/42)) ([7f5e9e1](https://github.com/AndrewLemons/music-assistant-one/commit/7f5e9e1d4b4ad1daa950bb0feadfd7b44cc5546f))
+* **ios:** show artwork on the speaker card and switch to it at once ([#44](https://github.com/AndrewLemons/music-assistant-one/issues/44)) ([42104bd](https://github.com/AndrewLemons/music-assistant-one/commit/42104bdffa01c1c6b52ef279f89125b22a633a5e))
+* **ios:** show one Lock Screen player, and keep it readable while locked ([#43](https://github.com/AndrewLemons/music-assistant-one/issues/43)) ([6a54ff0](https://github.com/AndrewLemons/music-assistant-one/commit/6a54ff041043820382201553378a14b1e51b489b))
+* **ios:** stop interrupting Lock Screen artwork while it loads ([#39](https://github.com/AndrewLemons/music-assistant-one/issues/39)) ([f9fba44](https://github.com/AndrewLemons/music-assistant-one/commit/f9fba44291b0bcad1946783acc2a4a6182cb5b72))
+* **playback:** prevent CarPlay audio route disruptions ([#18](https://github.com/AndrewLemons/music-assistant-one/issues/18)) ([15cc04d](https://github.com/AndrewLemons/music-assistant-one/commit/15cc04d16b863c12fc7afb5d68142eb13a911c2a))
+* **release:** don't add builds to internal TestFlight groups through the API ([#17](https://github.com/AndrewLemons/music-assistant-one/issues/17)) ([52801a8](https://github.com/AndrewLemons/music-assistant-one/commit/52801a8c4b03b825f31638b20204a426fe720d04))
+* stop a crash when returning to the app ([#37](https://github.com/AndrewLemons/music-assistant-one/issues/37)) ([2c339ee](https://github.com/AndrewLemons/music-assistant-one/commit/2c339eea9439ce14f584eb838819fd2212fb5045))
+
 ## [0.1.6](https://github.com/AndrewLemons/music-assistant-one/compare/v0.1.5...v0.1.6) (2026-10-21)
 
 
