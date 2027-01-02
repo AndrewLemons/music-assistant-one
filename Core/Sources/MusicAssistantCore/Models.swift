@@ -47,6 +47,11 @@ public struct MediaItem: Identifiable, Sendable, Equatable {
         kind == "playlist" && provider == "library" && raw["is_editable"].bool == true
     }
 
+    /// The music service a playlist lives on, or nil for Music Assistant's own.
+    public var musicService: String? {
+        raw["provider_mappings"].array.compactMap { $0["provider_domain"].string }.first { $0 != "builtin" }
+    }
+
     public var subtitle: String {
         let artists = raw["artists"].array.compactMap { $0["name"].string }.joined(separator: ", ")
         if !artists.isEmpty {

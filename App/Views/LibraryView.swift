@@ -95,6 +95,7 @@ private struct CategoryRow: View {
 
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.playlistRequest) private var playlistRequest
     let category: LibraryCategory
     @SceneStorage private var filter: String
     /// Remembered per category across launches.
@@ -140,10 +141,15 @@ struct LibraryView: View {
         let request: MediaPageRequest
         let server: URL?
         let connection: AppModel.Connection
+        /// A playlist was added, renamed, or deleted.
+        let revision: Int
     }
 
     private var loadIdentity: LoadIdentity {
-        LoadIdentity(request: request, server: model.server?.baseURL, connection: model.connection)
+        LoadIdentity(
+            request: request, server: model.server?.baseURL, connection: model.connection,
+            revision: category == .playlists ? model.playlistChanges.revision : 0
+        )
     }
 
     private var isLoadingFirstPage: Bool {
@@ -172,6 +178,9 @@ struct LibraryView: View {
             .navigationSubtitle(model.connection == .connected || model.isDemo ? "" : "Offline")
             .searchable(text: $filter, prompt: "Find in \(category.rawValue)")
             .toolbar {
+                if category == .playlists {
+                    ToolbarItem(placement: .primaryAction) { newPlaylistButton }
+                }
                 if category != .recent {
                     ToolbarItem(placement: .primaryAction) { sortMenu }
                 }
@@ -179,6 +188,12 @@ struct LibraryView: View {
             .task(id: loadIdentity) { await reload(debounce: true) }
             .onDisappear { page.suspend() }
             .refreshable { await reload() }
+    }
+
+    private var newPlaylistButton: some View {
+        Button("New Playlist", systemImage: "plus") { playlistRequest(.create) }
+            .disabled(model.connection != .connected)
+            .help("New Playlist")
     }
 
     /// Sort fields and, where it applies, direction. Choosing a field starts in its usual direction.
@@ -288,6 +303,10 @@ struct LibraryView: View {
                 if model.connection != .connected, !model.isDemo {
                     Text("Connect to your server to load your library.")
                 }
+            } actions: {
+                if category == .playlists {
+                    newPlaylistButton
+                }
             }
         }
     }
@@ -308,7 +327,7 @@ struct LibraryView: View {
             }
         }
         if model.connection != .connected || model.isDemo {
-            if page.request == request, !page.items.isEmpty {
+            if !model.isDemo, page.request == request, !page.items.isEmpty {
                 page.suspend(); return
             }
             let query = filter.trimmingCharacters(in: .whitespacesAndNewlines)

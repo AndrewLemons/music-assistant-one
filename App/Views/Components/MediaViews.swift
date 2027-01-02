@@ -335,7 +335,8 @@ struct MediaBadges: View {
 /// The standard menu for any song, album, or playlist.
 struct MediaActions: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.presentPlaylist) private var presentPlaylist
+    @Environment(\.playlistRequest) private var playlistRequest
+    @Environment(\.removeFromPlaylist) private var removeFromPlaylist
     @Environment(\.currentPage) private var currentPage
     let item: MediaItem
     var isCurrent = false
@@ -374,10 +375,22 @@ struct MediaActions: View {
             }
             .disabled(model.libraryActionInFlight)
             if item.kind == "track" || item.isCollection {
-                Button("Add to Playlist…", systemImage: "music.note.list") { presentPlaylist(item) }
+                Button("Add to Playlist…", systemImage: "music.note.list") { playlistRequest(.add(item)) }
+            }
+            if let removeFromPlaylist, !item.isCollection {
+                Button("Remove from Playlist", systemImage: "minus.circle", role: .destructive) {
+                    removeFromPlaylist(item)
+                }
             }
         }
         .disabled(model.connection != .connected)
+        if item.isEditablePlaylist {
+            Section {
+                Button("Rename…", systemImage: "pencil") { playlistRequest(.rename(model.resolvedMedia(item))) }
+                Button("Delete Playlist…", systemImage: "trash", role: .destructive) { playlistRequest(.delete(item)) }
+            }
+            .disabled(model.connection != .connected)
+        }
     }
 }
 

@@ -3,13 +3,18 @@ import SwiftUI
 
 struct CollectionDetailView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.playlistRequest) private var playlistRequest
+    @Environment(\.dismiss) private var dismiss
     let reference: MediaItem
     @State private var loaded: MediaItem?
-    @State private var songs: [MediaItem] = []
+    @State private var list = PlaylistSongs()
     @State private var related: [MediaItem] = []
     @State private var loading = true
     @State private var error: String?
     @State private var headerTitleVisible = true
+    @State private var editError: String?
+    @State private var addingSongs = false
+    @State private var editing = false
 
     init(item: MediaItem) {
         reference = item
@@ -17,7 +22,20 @@ struct CollectionDetailView: View {
 
     /// The full item replaces a lightweight reference, such as one from Recently Played.
     private var item: MediaItem {
-        loaded ?? reference
+        model.resolvedMedia(loaded ?? reference)
+    }
+
+    private var songs: [MediaItem] {
+        list.songs
+    }
+
+    /// Songs the server has yet to add.
+    private var adding: Int {
+        model.playlistAdditions[item.uri] ?? 0
+    }
+
+    private var canEdit: Bool {
+        item.isEditablePlaylist && model.connection == .connected
     }
 
     private var isAlbum: Bool {
@@ -50,12 +68,19 @@ struct CollectionDetailView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .listRowSeparator(.hidden)
-                } else if songs.isEmpty {
-                    Text("No Songs").foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                        .listRowSeparator(.hidden)
+                } else if songs.isEmpty, adding == 0 {
+                    VStack(spacing: 12) {
+                        Text("No Songs").foregroundStyle(.secondary)
+                        if canEdit {
+                            Button("Add Songs", systemImage: "plus") { addingSongs = true }.buttonStyle(.bordered)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
                 }
                 // A playlist can intentionally contain the same song more than once.
-                ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
+                ForEach(Array(list.entries.enumerated()), id: \.element.id) { index, entry in
+                    let song = entry.song
                     if isAlbum {
                         MediaRow(
                             item: song,
@@ -63,8 +88,19 @@ struct CollectionDetailView: View {
                             showsSubtitle: song.subtitle != item.subtitle
                         ) { await model.play(songs, at: index, in: item) }
                     } else {
-                        MediaRow(item: song) { await model.play(songs, at: index, in: item) }
+                        playlistRow(entry, at: index)
                     }
+                }
+                .onMove(perform: canEdit ? { move(from: $0, to: $1) } : nil)
+                .onDelete(perform: canEdit ? { indexes in
+                    remove(Set(indexes.map { list.entries[$0].id }))
+                } : nil)
+                if adding > 0 {
+                    HStack(spacing: 12) {
+                        ProgressView().id(adding).frame(width: 48)
+                        Text(adding == 1 ? "Adding 1 song…" : "Adding \(adding) songs…").foregroundStyle(.secondary)
+                    }
+                    .listRowSeparator(.hidden)
                 }
             } footer: {
                 if !songs.isEmpty {
@@ -93,13 +129,41 @@ struct CollectionDetailView: View {
             }
         #endif
             .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    DownloadStatusButton(item: item, songs: songs)
-                    Menu { MediaActions(item: item) } label: { Label("More", systemImage: "ellipsis") }
-                        .accessibilityLabel("More options for \(item.name)")
+                if editing {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", systemImage: "checkmark") { withAnimation { editing = false } }
+                    }
+                } else {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        DownloadStatusButton(item: item, songs: songs)
+                        Menu { menu } label: { Label("More", systemImage: "ellipsis") }
+                            .accessibilityLabel("More options for \(item.name)")
+                    }
                 }
             }
+        #if os(iOS)
+            .environment(\.editMode, Binding<EditMode>.constant(editing ? .active : .inactive))
+        #endif
             .environment(\.currentPage, item.uri)
+            .sheet(isPresented: $addingSongs) { AddSongsView(playlist: item, songs: songs) }
+            .alert("Couldn’t Change the Playlist", isPresented: Binding { editError != nil } set: {
+                if !$0 {
+                    editError = nil
+                }
+            }, presenting: editError) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { Text($0) }
+            .task(id: model.playlistChanges.revisions[item.uri]) { await reloadChangedSongs() }
+            .onChange(of: model.playlistChanges.deleted.contains(item.uri)) { _, deleted in
+                if deleted {
+                    dismiss()
+                }
+            }
+            .onChange(of: canEdit) { _, canEdit in
+                if !canEdit {
+                    editing = false
+                }
+            }
             .animation(.easeInOut(duration: 0.2), value: headerTitleVisible)
             .task(id: reference.uri) { await load() }
             .refreshable { await load() }
@@ -137,12 +201,88 @@ struct CollectionDetailView: View {
         .padding(.vertical, 12)
     }
 
+    @ViewBuilder private var menu: some View {
+        if canEdit {
+            Section {
+                Button("Add Songs…", systemImage: "plus") { addingSongs = true }
+                #if os(iOS)
+                    Button("Edit Songs", systemImage: "line.3.horizontal") { withAnimation { editing = true } }
+                        .disabled(songs.isEmpty)
+                #endif
+            }
+        }
+        MediaActions(item: item)
+    }
+
+    @ViewBuilder private func playlistRow(_ entry: PlaylistSongs.Entry, at index: Int) -> some View {
+        let row = MediaRow(item: entry.song) { await model.play(songs, at: index, in: item) }
+        if canEdit {
+            row
+                .environment(\.removeFromPlaylist) { _ in remove([entry.id]) }
+            #if os(iOS)
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button("Remove", systemImage: "trash", role: .destructive) { remove([entry.id]) }
+                }
+            #endif
+                .accessibilityAction(named: "Move Up") { move(from: [index], to: index - 1) }
+                .accessibilityAction(named: "Move Down") { move(from: [index], to: index + 2) }
+        } else {
+            row
+        }
+    }
+
+    private func move(from source: IndexSet, to destination: Int) {
+        guard source.count == 1, let index = source.first, let move = list.move(from: index, to: destination)
+        else { return }
+        send(.move(move))
+    }
+
+    private func remove(_ ids: Set<PlaylistSongs.Entry.ID>) {
+        var edited = list
+        guard let removal = edited.remove(ids) else { return }
+        withAnimation { list = edited }
+        send(.remove(removal))
+    }
+
+    /// The list already shows the edit. If the server refuses it, show what the server has.
+    private func send(_ change: AppModel.PlaylistEdit.Change) {
+        let edit = AppModel.PlaylistEdit(change: change, songs: list)
+        Task {
+            do { try await model.editPlaylist(item, edit) }
+            catch is CancellationError {}
+            catch { editError = error.localizedDescription }
+        }
+    }
+
+    private func reloadChangedSongs() async {
+        guard item.isEditablePlaylist, !loading else { return }
+        // Adding several songs reports several changes.
+        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+        guard let latest = try? await latestSongs(), !Task.isCancelled else { return }
+        withAnimation { list = latest }
+    }
+
+    /// The server's songs, or the edited ones while it still works on the edits.
+    private func latestSongs() async throws -> PlaylistSongs {
+        if let draft = model.playlistDrafts[item.uri] {
+            return draft
+        }
+        let songs = try await model.collectionTracks(item)
+        return model.playlistDrafts[item.uri] ?? PlaylistSongs(songs)
+    }
+
     private func load() async {
         loading = true; error = nil
         defer { loading = false }
         async let full = model.fullItem(reference)
-        do { songs = try await model.collectionTracks(reference) }
-        catch is CancellationError {}
+        do {
+            // A change that arrives while the songs load may or may not be in them.
+            var revision: Int?
+            repeat {
+                revision = model.playlistChanges.revisions[reference.uri]
+                list = try await latestSongs()
+            } while revision != model.playlistChanges.revisions[reference.uri]
+        } catch is CancellationError {}
         catch { self.error = error.localizedDescription }
         loaded = await full
         if isAlbum, let artist = item.primaryArtist, model.connection == .connected,

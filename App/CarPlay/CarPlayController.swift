@@ -81,6 +81,7 @@
         private struct LoadedList: Equatable {
             let connection: AppModel.Connection
             let server: URL?
+            let revision: Int
         }
 
         private func showBrowsing() {
@@ -91,7 +92,10 @@
             showHome()
             showLibrary()
             showDownloads()
-            let list = LoadedList(connection: model.connection, server: model.saved?.address.baseURL)
+            let list = LoadedList(
+                connection: model.connection, server: model.saved?.address.baseURL,
+                revision: model.playlistChanges.revision
+            )
             if shownPlaylists != list {
                 shownPlaylists = list
                 playlistTask?.cancel()

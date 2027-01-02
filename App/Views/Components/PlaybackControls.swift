@@ -302,15 +302,26 @@ struct PlaybackProgressView: View {
     }
 }
 
-/// A playback scrubber that owns its gesture, as the system player's does: the bar thickens
-/// while dragged, a touch anywhere on it jumps there, and a release commits exactly once.
+/// The one slider for position and volume. It owns its gesture, as the system player's does: the
+/// bar thickens while dragged, and a release commits exactly once.
 private struct Scrubber: View {
+    enum Touch {
+        /// A touch anywhere jumps there.
+        case jumps
+        /// A drag moves the knob from where it is, so a stray touch can't make a speaker loud.
+        /// Mostly vertical drags are left to the list or sheet around it.
+        case slides
+    }
+
     let fraction: Double
     let active: Bool
     let enabled: Bool
+    var touch = Touch.jumps
     let onChange: (Double) -> Void
     let onEnd: () -> Void
     @GestureState private var touching = false
+    /// Where a sliding drag began: the knob's position and the finger's.
+    @State private var start: (fraction: Double, location: Double)?
 
     var body: some View {
         GeometryReader { proxy in
@@ -340,24 +351,43 @@ private struct Scrubber: View {
             .frame(maxHeight: .infinity)
             .animation(.spring(duration: 0.35, bounce: 0.35), value: active)
             .contentShape(.rect)
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                    .updating($touching) { _, state, _ in state = true }
-                    .onChanged { value in
-                        guard enabled, width > 0 else { return }
-                        onChange(min(1, max(0, value.location.x / width)))
-                    }
-                    .onEnded { _ in onEnd() }
-            )
+            .gesture(slide(width: width), isEnabled: touch == .slides)
+            .highPriorityGesture(jump(width: width), isEnabled: touch == .jumps)
             .onChange(of: touching) { _, isTouching in
                 // The system can end a gesture without onEnded (an interruption, a sheet).
                 // Committing is idempotent, so whichever arrives first seeks once.
                 if !isTouching {
+                    start = nil
                     onEnd()
                 }
             }
         }
         .frame(height: 32)
+    }
+
+    private func jump(width: Double) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .updating($touching) { _, state, _ in state = true }
+            .onChanged { value in
+                guard enabled, width > 0 else { return }
+                onChange(min(1, max(0, value.location.x / width)))
+            }
+            .onEnded { _ in onEnd() }
+    }
+
+    private func slide(width: Double) -> some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .local)
+            .updating($touching) { _, state, _ in state = true }
+            .onChanged { value in
+                guard enabled, width > 0 else { return }
+                if start == nil {
+                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                    start = (fraction, value.location.x)
+                }
+                guard let start else { return }
+                onChange(min(1, max(0, start.fraction + (value.location.x - start.location) / width)))
+            }
+            .onEnded { _ in start = nil; onEnd() }
     }
 }
 
@@ -369,27 +399,28 @@ struct PlayerVolume: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill").foregroundStyle(.secondary).accessibilityHidden(true)
-            // Keep the control continuous to avoid tick marks; setVolume rounds the command.
-            Slider(value: Binding(
-                get: { draft },
-                set: { value in
-                    draft = value
-                    model.setVolume(value, player: player)
-                }
-            ), in: 0 ... 100) { Text("Volume") } onEditingChanged: { active in
-                editing = active
-                if !active {
+            Scrubber(
+                fraction: draft / 100,
+                active: editing,
+                enabled: enabled,
+                touch: touch,
+                onChange: { fraction in
+                    editing = true
+                    set(fraction * 100)
+                },
+                onEnd: {
+                    guard editing else { return }
+                    editing = false
                     draft = model.displayedVolume(for: player) ?? 0
                 }
-            }
-            .labelsHidden()
-            .controlSize(.small)
-            .tint(.primary)
-            .accessibilityValue("\(Int(draft.rounded())) percent")
-            .disabled(
-                model.connection != .connected || model.isDemo || !player.available || !model
-                    .showsVolume(for: player)
             )
+            .accessibilityElement()
+            .accessibilityLabel("Volume")
+            .accessibilityValue("\(Int(draft.rounded())) percent")
+            .accessibilityAdjustableAction { direction in
+                guard enabled else { return }
+                set(min(100, max(0, draft + (direction == .increment ? 5 : -5))))
+            }
             Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary).accessibilityHidden(true)
         }
         .font(.caption)
@@ -401,6 +432,24 @@ struct PlayerVolume: View {
         }
         .onChange(of: player.id) { _, _ in editing = false; draft = model.displayedVolume(for: player) ?? 0 }
     }
+
+    private var enabled: Bool {
+        model.connection == .connected && !model.isDemo && player.available && model.showsVolume(for: player)
+    }
+
+    private var touch: Scrubber.Touch {
+        #if os(macOS)
+            .jumps
+        #else
+            .slides
+        #endif
+    }
+
+    /// setVolume rounds the command, so the knob can move continuously.
+    private func set(_ value: Double) {
+        draft = value
+        model.setVolume(value, player: player)
+    }
 }
 
 /// A brief message after a command fails and the controls revert.
@@ -410,7 +459,7 @@ struct CommandNotice: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             if let notice = model.notice {
-                Label(notice, systemImage: "exclamationmark.circle")
+                Label(notice, systemImage: model.noticeSymbol)
                     .font(.subheadline.weight(.medium))
                     .lineLimit(2)
                     .padding(.horizontal, 16)
