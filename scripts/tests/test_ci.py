@@ -1,10 +1,14 @@
 """Tests for the CI helpers: change detection, the Xcode driver's result parsing, and coverage."""
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import plistlib
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 
@@ -92,6 +96,25 @@ class XcodeDriverTests(unittest.TestCase):
                      "Test runner exited before starting test execution."):
             self.assertTrue(xcode.INFRASTRUCTURE.search(line), line)
         self.assertIsNone(xcode.INFRASTRUCTURE.search("XCTAssertTrue failed"))
+
+    def test_archive_retries_once_when_xcode_replaces_a_profile(self):
+        missing = ("error: Build input file cannot be found: '/Users/runner/Library/Developer/Xcode/UserData/"
+                   "Provisioning Profiles/bca9d742.mobileprovision'. Did you forget to declare this file")
+        options = SimpleNamespace(team="T", platform="ios", path="unused", version="0.2.0", build="29", profile=None)
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory, "archive.log")
+            for text, results, calls, expected in [
+                (missing, [65, 0], 2, 0),
+                (missing, [65, 65], 2, 65),
+                ("error: cannot find 'x' in scope", [65], 1, 65),
+            ]:
+                log.write_text(text)
+                with patch.object(xcode, "xcodebuild", side_effect=[(status, log) for status in results]) as run, \
+                        patch.object(xcode, "authentication", return_value=[]), \
+                        patch.object(xcode, "bundle_versions", return_value=[("Orchestrion.app", "0.2.0", "29")]), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(xcode.archive(options), expected)
+                self.assertEqual(run.call_count, calls)
 
     def test_archive_versions_cover_the_app_and_extensions_but_not_frameworks(self):
         with tempfile.TemporaryDirectory() as directory:
