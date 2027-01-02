@@ -40,21 +40,21 @@ SERVER = SERVER.replace('    async def source():\n        for _ in range(320):\n
             step = 0.02 if mode == 'fast' else 0.1
             # Deadline pacing includes encoder backpressure and avoids cumulative sleep drift.
             await asyncio.sleep(max(0, anchor + (index + 1) * step + paused - time.monotonic()))''')
-SERVER = SERVER.replace("    app.router.add_post('/one/v1/resolve', service.resolve)", "    app.router.add_post('/one/v1/resolve', service.resolve)\n    if hasattr(service, 'prepare_window'):\n        app.router.add_post('/one/v1/prepare', service.prepare_window)")
+SERVER = SERVER.replace("    app.router.add_post('/orchestrion/v1/resolve', service.resolve)", "    app.router.add_post('/orchestrion/v1/resolve', service.resolve)\n    if hasattr(service, 'prepare_window'):\n        app.router.add_post('/orchestrion/v1/prepare', service.prepare_window)")
 SERVER = SERVER.replace('async def render(', 'production = {}\nasync def render(')
 SERVER = SERVER.replace('    async def reset(request):', '''    async def produced(request):
         await authenticate(request)
         return web.json_response(production)
     app.router.add_get('/benchmark/production', produced)
     async def reset(request):''')
-SERVER = SERVER.replace("    app.router.add_get('/one/v1/stream/{ticket}/{file}', service.stream)", '''    async def stream(request):
+SERVER = SERVER.replace("    app.router.add_get('/orchestrion/v1/stream/{ticket}/{file}', service.stream)", '''    async def stream(request):
         ticket = await service.ticket(request.match_info['ticket'])
         # A delayed read ahead of the old playhead must not prevent seeking to other
         # produced segments. Bound loading by a real HTTP delay, not modified player code.
         if '/seek' in ticket.uri and request.match_info['file'] == 'seg20.m4s':
             await asyncio.sleep(180)
         return await service.stream(request)
-    app.router.add_get('/one/v1/stream/{ticket}/{file}', stream)''')
+    app.router.add_get('/orchestrion/v1/stream/{ticket}/{file}', stream)''')
 SNAPSHOT = r'''
     func reliabilitySnapshot() -> [String: Any] {
         let time = player.currentTime().seconds
@@ -376,7 +376,7 @@ def main(arguments):
         if arguments.baseline_ref:
             revision = benchmark.run(['git', 'rev-parse', '--verify', '--end-of-options', arguments.baseline_ref + '^{commit}'], capture_output=True).stdout.strip()
             companion = temporary / 'baseline'
-            for path in benchmark.run(['git', 'ls-tree', '-r', '--name-only', revision, 'ServerCompanion/music_assistant_one'], capture_output=True).stdout.splitlines():
+            for path in benchmark.run(['git', 'ls-tree', '-r', '--name-only', revision, 'ServerCompanion/orchestrion'], capture_output=True).stdout.splitlines():
                 destination = companion / Path(path).relative_to('ServerCompanion')
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_text(benchmark.run(['git', 'show', revision + ':' + path], capture_output=True).stdout)
@@ -395,13 +395,13 @@ def main(arguments):
             name = label + '-' + ('offline' if offline else ('seek-' + mode if arguments.seek else mode))
             container = benchmark.run(['docker', 'run', '--rm', '--pull', 'never', '--detach', '--label', 'one.playback-research=true', '--publish', '127.0.0.1::8096', '--entrypoint', 'python',
                                        '-v', f'{companion}:/companion:ro', '-v', f'{temporary / "server.py"}:/benchmark.py:ro',
-                                       arguments.image or 'music-assistant-one-server:2.10.9', '/benchmark.py'], capture_output=True).stdout.strip()
+                                       arguments.image or 'orchestrion-server:2.10.9', '/benchmark.py'], capture_output=True).stdout.strip()
             try:
                 port = benchmark.run(['docker', 'port', container, '8096/tcp'], capture_output=True).stdout.strip().rsplit(':', 1)[1]
                 url = 'http://127.0.0.1:' + port
                 for _ in range(200):
                     try:
-                        urlopen(url + '/one/v1/capabilities', timeout=1)
+                        urlopen(url + '/orchestrion/v1/capabilities', timeout=1)
                     except benchmark.HTTPError:
                         break
                     except OSError:

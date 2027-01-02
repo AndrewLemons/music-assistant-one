@@ -25,23 +25,23 @@ from .audio_service import MAX_FILE_BYTES, AudioIdentity, AudioService
 
 async def setup(mass, manifest, config):
     """Use the server's provider lifecycle and existing authenticated webserver."""
-    return OneAudioProvider(mass, manifest, config, set())
+    return OrchestrionAudioProvider(mass, manifest, config, set())
 
 
-class OneAudioProvider(PluginProvider):
+class OrchestrionAudioProvider(PluginProvider):
     async def loaded_in_mass(self) -> None:
         self.service = AudioService(
-            Path(self.mass.storage_path) / ".one-audio", self.authenticate, self.revalidate, self.render
+            Path(self.mass.storage_path) / ".orchestrion-audio", self.authenticate, self.revalidate, self.render
         )
         await self.service.start()
         self.unregister = []
         for path, handler, method in [
-            ("/one/v1/capabilities", self.service.capabilities, "GET"),
-            ("/one/v1/resolve", self.service.resolve, "POST"),
-            ("/one/v1/prepare", self.service.prepare_window, "POST"),
-            ("/one/v1/file.m4a", self.service.file, "*"),
-            ("/one/v1/audio/*", self.service.audio, "*"),
-            ("/one/v1/stream/*", self.service.stream, "*"),
+            ("/orchestrion/v1/capabilities", self.service.capabilities, "GET"),
+            ("/orchestrion/v1/resolve", self.service.resolve, "POST"),
+            ("/orchestrion/v1/prepare", self.service.prepare_window, "POST"),
+            ("/orchestrion/v1/file.m4a", self.service.file, "*"),
+            ("/orchestrion/v1/audio/*", self.service.audio, "*"),
+            ("/orchestrion/v1/stream/*", self.service.stream, "*"),
         ]:
             self.unregister.append(self.mass.webserver.register_dynamic_route(path, handler, method))
 

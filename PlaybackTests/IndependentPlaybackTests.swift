@@ -114,7 +114,7 @@ private final class AudioHTTPFixture: @unchecked Sendable {
                 resolvedURI = uri
             }
             var body = audio ? body :
-                Data("{\"ready\":true,\"path\":\"one/v1/audio/\(UUID().uuidString).m4a\"}".utf8)
+                Data("{\"ready\":true,\"path\":\"orchestrion/v1/audio/\(UUID().uuidString).m4a\"}".utf8)
             let type = audio ? "audio/mp4" : "application/json"
             var status = "200 OK"
             var extra = "Accept-Ranges: bytes\r\n"

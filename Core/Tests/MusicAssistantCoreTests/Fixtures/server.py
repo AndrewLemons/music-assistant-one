@@ -50,20 +50,20 @@ def handle(conn):
                 result = {'command': body['command'], 'args': body.get('args')}
             elif 'missing/' in path:
                 status = 404
-            elif path.endswith('/one/v1/capabilities'):
+            elif path.endswith('/orchestrion/v1/capabilities'):
                 result = {'version': 2 if 'legacy/' in path else 3, 'independent_audio': True, 'downloads': True}
-            elif path.endswith('/one/v1/resolve'):
+            elif path.endswith('/orchestrion/v1/resolve'):
                 length = int(next((value for name, value in headers.items() if name.lower() == 'content-length'), '0'))
                 body = json.loads(exact(conn, length))
-                result = {'ready': True, 'path': 'one/v1/audio/11111111-1111-4111-8111-111111111111.m4a'}
-                if body.get('uri') == 'library://track/native': result['path'] = 'one/v1/audio/11111111-1111-4111-8111-111111111111.flac'
+                result = {'ready': True, 'path': 'orchestrion/v1/audio/11111111-1111-4111-8111-111111111111.m4a'}
+                if body.get('uri') == 'library://track/native': result['path'] = 'orchestrion/v1/audio/11111111-1111-4111-8111-111111111111.flac'
                 if body.get('uri') == 'library://track/external': result['path'] = 'https://other.example/track.m4a'
                 if body.get('uri') == 'library://track/streamed':
-                    result |= {'stream': 'one/v1/stream/22222222-2222-4222-8222-222222222222/index.m3u8', 'ready': False}
+                    result |= {'stream': 'orchestrion/v1/stream/22222222-2222-4222-8222-222222222222/index.m3u8', 'ready': False}
                 if body.get('uri') == 'library://track/prepared':
-                    result |= {'stream': 'one/v1/stream/22222222-2222-4222-8222-222222222222/index.m3u8', 'ready': True}
+                    result |= {'stream': 'orchestrion/v1/stream/22222222-2222-4222-8222-222222222222/index.m3u8', 'ready': True}
                 if body.get('uri') == 'library://track/escaped':
-                    result |= {'stream': 'one/v1/stream/../../imageproxy/index.m3u8', 'ready': False}
+                    result |= {'stream': 'orchestrion/v1/stream/../../imageproxy/index.m3u8', 'ready': False}
             else:
                 status = 404
             payload = json.dumps(result).encode()

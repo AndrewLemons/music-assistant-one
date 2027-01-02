@@ -81,7 +81,7 @@ class Client:
         for attempt in range(6):
             request = Request(url, data=data, method=method, headers={
                 "Authorization": self._authorization(), "Content-Type": "application/json",
-                "User-Agent": "music-assistant-one-release (+https://github.com/AndrewLemons/music-assistant-one)"})
+                "User-Agent": "orchestrion-release (+https://github.com/AndrewLemons/orchestrion)"})
             try:
                 with urlopen(request, timeout=60) as response:
                     raw = response.read()

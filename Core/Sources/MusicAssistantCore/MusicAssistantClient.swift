@@ -24,7 +24,7 @@ public actor MusicAssistantClient {
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(JSONValue.object([
-            "provider_id": .string("builtin"), "device_name": .string("Music Assistant One"),
+            "provider_id": .string("builtin"), "device_name": .string("Orchestrion"),
             "credentials": .object(["username": .string(username), "password": .string(password)]),
         ]))
         let (data, response) = try await URLSession.shared.data(for: request)

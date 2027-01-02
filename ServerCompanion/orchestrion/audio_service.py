@@ -182,7 +182,7 @@ class AudioService:
             # Begin with the provider now; the player's first request saves a round trip.
             self.ensure(key, identity, uri, format).accessed = now
         return web.json_response(
-            {"path": f"one/v1/audio/{ticket}{extension}", "stream": f"one/v1/stream/{ticket}/index.m3u8", "ready": ready},
+            {"path": f"orchestrion/v1/audio/{ticket}{extension}", "stream": f"orchestrion/v1/stream/{ticket}/index.m3u8", "ready": ready},
             headers={"Cache-Control": "no-store"},
         )
 

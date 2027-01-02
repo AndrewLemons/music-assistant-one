@@ -331,7 +331,7 @@ final class AppModel {
             let device = Host.current().localizedName ?? "Mac"
         #endif
         guard let token = try? await api.command("auth/token/create", args: [
-            "name": .string("Music Assistant One · \(device)"),
+            "name": .string("Orchestrion · \(device)"),
         ]).string, !token.isEmpty else {
             renewalFailedFor = session.token
             return session

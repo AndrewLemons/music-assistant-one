@@ -394,7 +394,7 @@ final class RemotePlaybackSession: RemoteMediaSessionRepresentable {
                     RemoteActivityLog.add("download failed (\((error as NSError).code))")
                     RemoteDiagnostics.log("artwork attempt \(attempt) failed host=\(url.host() ?? "-"): \(error)")
                     if attempt == 2 {
-                        Logger(subsystem: "com.lemonyclick.music-assistant-one", category: "RemoteArtwork")
+                        Logger(subsystem: "com.lemonyclick.orchestrion", category: "RemoteArtwork")
                             .error(
                                 "Unable to load remote artwork: \(String(describing: type(of: error)), privacy: .public)"
                             )

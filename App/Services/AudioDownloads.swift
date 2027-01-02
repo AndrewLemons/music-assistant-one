@@ -21,7 +21,7 @@ struct AudioDownload: Codable, Identifiable {
 @MainActor @Observable
 final class AudioDownloads: NSObject {
     static let shared = AudioDownloads()
-    static let sessionIdentifier = "com.lemonyclick.music-assistant-one.audio-downloads"
+    static let sessionIdentifier = "com.lemonyclick.orchestrion.audio-downloads"
     private let backgroundSessionIdentifier: String
     private(set) var records: [StoredAudio] = []
     private(set) var jobs: [AudioDownload] = []
@@ -184,14 +184,14 @@ final class AudioDownloads: NSObject {
             appropriateFor: nil,
             create: true
         )
-        let directory = support.appendingPathComponent("MusicAssistantOne/Audio/" + scope)
-        let cacheDirectory = cache.appendingPathComponent("MusicAssistantOne/Audio/" + scope)
+        let directory = support.appendingPathComponent("Orchestrion/Audio/" + scope)
+        let cacheDirectory = cache.appendingPathComponent("Orchestrion/Audio/" + scope)
         if account != nil {
             let current = AudioFileStore.scope(server: server, account: token)
             for old in [unidentified, current].compactMap(\.self) {
-                try AudioFileStore.move(support.appendingPathComponent("MusicAssistantOne/Audio/" + old), to: directory)
+                try AudioFileStore.move(support.appendingPathComponent("Orchestrion/Audio/" + old), to: directory)
                 try AudioFileStore.move(
-                    cache.appendingPathComponent("MusicAssistantOne/Audio/" + old),
+                    cache.appendingPathComponent("Orchestrion/Audio/" + old),
                     to: cacheDirectory
                 )
             }
@@ -278,7 +278,7 @@ final class AudioDownloads: NSObject {
                     appropriateFor: nil,
                     create: true
                 )
-                directories.append(root.appendingPathComponent("MusicAssistantOne/Audio"))
+                directories.append(root.appendingPathComponent("Orchestrion/Audio"))
             }
         } else if let store {
             directories = await [store.directory, store.cacheDirectory]

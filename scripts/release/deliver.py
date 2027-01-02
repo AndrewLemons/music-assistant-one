@@ -156,7 +156,7 @@ def reserve(github, sha, start, attempts=20):
 def command_reserve_build(options):
     github = GitHub()
     client = Client()
-    app_id = client.app_id(xcconfig("ONE_BUNDLE_ID"))
+    app_id = client.app_id(xcconfig("APP_BUNDLE_ID"))
     uploaded = highest_asc_build(client, app_id)
     reserved = max(build_tags(github), default=0)
     print(f"Highest build in App Store Connect: {uploaded}; highest reserved tag: {reserved}")
@@ -204,7 +204,7 @@ def command_notes(options):
     github = GitHub()
     if options.tag:
         body = github.get(f"/releases/tags/{options.tag}").get("body") or ""
-        text = plain_text(body) or f"Music Assistant One {options.tag}."
+        text = plain_text(body) or f"Orchestrion {options.tag}."
     else:
         previous = {n: sha for n, sha in build_tags(github).items() if n < options.build and sha != options.sha}
         subjects, last = [], None
@@ -383,7 +383,7 @@ def command_mac_profile(options):
         profile["certificates"] = [c["id"] for c in client.all(f"/v1/profiles/{profile['id']}/certificates")]
     chosen = choose_profile(profiles, certificate_id, datetime.now(timezone.utc))
     if chosen is None:
-        name = f"Music Assistant One Developer ID CI {datetime.now(timezone.utc):%Y-%m-%d %H%M}"
+        name = f"Orchestrion Developer ID CI {datetime.now(timezone.utc):%Y-%m-%d %H%M}"
         print(f"Creating provisioning profile {name!r}")
         chosen = client.post("/v1/profiles", {"data": {
             "type": "profiles", "attributes": {"name": name, "profileType": "MAC_APP_DIRECT"},
@@ -418,7 +418,7 @@ def command_export_options(options):
     base = plistlib.loads((ROOT / f"Distribution/ExportOptions-{name}.plist").read_bytes())
     if options.platform == "macos" and not options.profile_uuid:
         raise SystemExit("--profile-uuid is required for macOS")
-    result = export_options(base, options.platform, options.team, options.profile_uuid, xcconfig("ONE_BUNDLE_ID"))
+    result = export_options(base, options.platform, options.team, options.profile_uuid, xcconfig("APP_BUNDLE_ID"))
     Path(options.out).write_bytes(plistlib.dumps(result))
     print(json.dumps(result, indent=2))
 
@@ -444,7 +444,7 @@ def find_build(client, app_id, version, build, platform):
 
 def command_wait(options):
     client = Client()
-    app_id = client.app_id(xcconfig("ONE_BUNDLE_ID"))
+    app_id = client.app_id(xcconfig("APP_BUNDLE_ID"))
     deadline = time.monotonic() + options.timeout * 60
     state = None
     while time.monotonic() < deadline:
@@ -478,7 +478,7 @@ def set_what_to_test(client, build_id, text, locale="en-US"):
 
 def command_distribute(options):
     client = Client()
-    app_id = client.app_id(xcconfig("ONE_BUNDLE_ID"))
+    app_id = client.app_id(xcconfig("APP_BUNDLE_ID"))
     if options.notes:
         set_what_to_test(client, options.build_id, Path(options.notes).read_text().strip())
         print("Set What to Test.")

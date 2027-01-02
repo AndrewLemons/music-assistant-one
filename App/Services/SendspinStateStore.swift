@@ -160,9 +160,9 @@ actor SendspinStateStore: PairingRecordStore, SendspinPersistenceProvider {
     private static var query: [String: Any] {
         var result: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: "device"]
         #if os(macOS) && DEBUG
-            result[kSecAttrService as String] = "app.musicassistant.one.sendspin.mac-development"
+            result[kSecAttrService as String] = "com.lemonyclick.orchestrion.sendspin.mac-development"
         #else
-            result[kSecAttrService as String] = "app.musicassistant.one.sendspin"
+            result[kSecAttrService as String] = "com.lemonyclick.orchestrion.sendspin"
             result[kSecUseDataProtectionKeychain as String] = true
             result[kSecAttrSynchronizable as String] = false
         #endif

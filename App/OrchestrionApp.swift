@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct MusicAssistantOneApp: App {
+struct OrchestrionApp: App {
     #if os(iOS)
         @UIApplicationDelegateAdaptor(DownloadAppDelegate.self) private var appDelegate
     #endif

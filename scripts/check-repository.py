@@ -17,7 +17,7 @@ assert re.search(r"^CURRENT_PROJECT_VERSION = 1$", config, re.M), "Leave CURRENT
 info = plistlib.loads((root / "App/Resources/Info.plist").read_bytes())
 assert info.get("ITSAppUsesNonExemptEncryption") is False, "App/Resources/Info.plist must answer ITSAppUsesNonExemptEncryption"
 assert json.loads((root / ".release-please-manifest.json").read_text())["."] == version
-locks = [root / "Integration/Package.resolved", root / "MusicAssistantOne.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"]
+locks = [root / "Integration/Package.resolved", root / "Orchestrion.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"]
 # Xcode also resolves the dependency's documentation plugins; SwiftPM prunes them.
 def runtime_pins(path):
     return [pin for pin in json.loads(path.read_text())["pins"]

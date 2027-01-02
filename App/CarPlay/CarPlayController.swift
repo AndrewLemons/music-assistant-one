@@ -114,7 +114,7 @@
             let (title, detail) = if template === downloaded {
                 ("No Downloads", "Songs you download on your iPhone play here without a connection.")
             } else if !signedIn {
-                ("Not Signed In", "Open Music Assistant One on your iPhone to sign in.")
+                ("Not Signed In", "Open Orchestrion on your iPhone to sign in.")
             } else if loading {
                 ("Loading…", "")
             } else if !online {

@@ -102,7 +102,7 @@ def seed(username, password):
     api("config/onboard_complete")
     api("auth/user/create", username=username, password=password, role="user", display_name="App Review")
     setup_provider(api, "filesystem_local", {"path": MEDIA, "content_type": "music"})
-    setup_provider(api, "music_assistant_one")
+    setup_provider(api, "orchestrion")
     api("music/sync")
 
     def library_ready():

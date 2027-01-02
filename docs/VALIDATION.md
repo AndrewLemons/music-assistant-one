@@ -117,7 +117,7 @@ For a live smoke test, use an editable playlist and an expendable playback queue
 
 ## Independent playback and downloads (October 20, 2026)
 
-Implemented a persistent device queue, native AVQueuePlayer playback, validated background downloads, Wi-Fi listening cache, offline collection metadata/artwork, and automatic Sendspin fallback through one This Device destination. The optional Music Assistant One Audio provider runs inside a user-managed Music Assistant server; building this repository does not install it.
+Implemented a persistent device queue, native AVQueuePlayer playback, validated background downloads, Wi-Fi listening cache, offline collection metadata/artwork, and automatic Sendspin fallback through one This Device destination. The optional Orchestrion Audio provider runs inside a user-managed Music Assistant server; building this repository does not install it.
 
 Automated validation for this change:
 
@@ -146,7 +146,7 @@ Redesigned Downloaded, Search, Settings, onboarding, Now Playing, Queue, Players
 
 ## Playback reliability and controls, on device (November 3, 2026)
 
-Validated on a physical iPhone 17 (iOS 27) against a live Music Assistant 2.10.9 server running the protocol 3 companion image, with Tidal and Samba providers. A Mac running Music Assistant One acted as a remote Sendspin player.
+Validated on a physical iPhone 17 (iOS 27) against a live Music Assistant 2.10.9 server running the protocol 3 companion image, with Tidal and Samba providers. A Mac running Orchestrion acted as a remote Sendspin player.
 
 - Startup, skipping, Airplane Mode look-ahead, capability-driven volume, Library Play/Shuffle, sorting, the accent setting, and the Settings server row behaved as intended.
 - Scrubbing on This Device and on the remote Sendspin player works, including near the end of a song. Field traces (the opt-in `PlaybackDiagnostics` user default) found three defects that automated tests had missed: a native `Slider` ending and restarting its drag whenever a speaker rebuilt its stream (one drag sent a dozen seeks), the Now Playing sheet claiming drags, and AVFoundation seeking native FLAC files to the wrong audio while reporting the requested time. The scrubber now owns its gesture, and complete files are FLAC in MP4.
@@ -189,11 +189,11 @@ Moved the supported server from Music Assistant 2.10.7 to 2.10.9.
 
 ## Music Assistant 2.10.7 and server image (October 21, 2026)
 
-Moved the supported server from Music Assistant 2.10.1 to 2.10.7 and added a published server image: the official image plus the Music Assistant One provider.
+Moved the supported server from Music Assistant 2.10.1 to 2.10.7 and added a published server image: the official image plus the Orchestrion provider.
 
 - Upstream comparison, 2.10.1 to 2.10.7: API schema 65 and the 188 WebSocket commands are unchanged. Two commands gained optional parameters. The provider's server APIs (auth middleware, dynamic routes, stream details, media stream, FFmpeg, plugin model) keep their signatures. Stream routes are unchanged.
 - The bundled `aiosendspin` moved from 9.1.1 to 10.2.0. With the fixture ported to 10.2.0, encrypted handshake, PSK pairing, and paired reconnect passed on repeated runs. The server reports the pinned SendspinKit as a noncompliant legacy client and rejects it at `client/hello` when legacy clients are disallowed. See [dependency maintenance](DEPENDENCIES.md).
-- `make test-server-image` on arm64 (OrbStack): the provider imported from the installed image, and all nine companion tests passed inside the image. These included the adapter test with the server's own models and FFmpeg. A fresh server from the unchanged entrypoint reported 2.10.7, accepted first-run setup, and added **Music Assistant One Audio** through `config/providers/setup`. `/one/v1/capabilities` rejected an unauthenticated request and answered version 1 with a token. The same test fails against the plain upstream image.
+- `make test-server-image` on arm64 (OrbStack): the provider imported from the installed image, and all nine companion tests passed inside the image. These included the adapter test with the server's own models and FFmpeg. A fresh server from the unchanged entrypoint reported 2.10.7, accepted first-run setup, and added **Orchestrion Audio** through `config/providers/setup`. `/orchestrion/v1/capabilities` rejected an unauthenticated request and answered version 1 with a token. The same test fails against the plain upstream image.
 - `make check`, `make secrets`, actionlint, and an unsigned macOS Release build passed.
 - Not run locally: the amd64 image, the multi-platform push, and the attestation. CI and the release workflow cover them on GitHub. Live playback and downloads against a real 2.10.7 server with real providers still need validation before release.
 

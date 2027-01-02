@@ -87,7 +87,7 @@ class XcodeDriverTests(unittest.TestCase):
         self.assertEqual(xcode.timing_summary("no summary"), [])
 
     def test_infrastructure_failures_are_recognized(self):
-        for line in ("MusicAssistantOneUITests-Runner (27600) encountered an error (The test runner failed to "
+        for line in ("OrchestrionUITests-Runner (27600) encountered an error (The test runner failed to "
                      "initialize for UI testing. (Underlying Error: Timed out waiting for AX loaded notification))",
                      "Test runner exited before starting test execution."):
             self.assertTrue(xcode.INFRASTRUCTURE.search(line), line)
@@ -95,22 +95,22 @@ class XcodeDriverTests(unittest.TestCase):
 
     def test_archive_versions_cover_the_app_and_extensions_but_not_frameworks(self):
         with tempfile.TemporaryDirectory() as directory:
-            app = Path(directory, "Products/Applications/Music Assistant One.app")
+            app = Path(directory, "Products/Applications/Orchestrion.app")
             for path, version in [(app, "1"), (app / "Extensions/RemoteMedia.appex", "1"),
                                   (app / "Frameworks/FLAC.framework", "999")]:
                 path.mkdir(parents=True)
                 (path / "Info.plist").write_bytes(plistlib.dumps(
                     {"CFBundleShortVersionString": "0.2.0", "CFBundleVersion": version}))
             self.assertEqual(xcode.bundle_versions(directory), [
-                ("Music Assistant One.app", "0.2.0", "1"), ("RemoteMedia.appex", "0.2.0", "1")])
+                ("Orchestrion.app", "0.2.0", "1"), ("RemoteMedia.appex", "0.2.0", "1")])
 
     def test_mac_bundle_versions_are_read_from_contents(self):
         with tempfile.TemporaryDirectory() as directory:
-            contents = Path(directory, "Products/Applications/Music Assistant One.app/Contents")
+            contents = Path(directory, "Products/Applications/Orchestrion.app/Contents")
             contents.mkdir(parents=True)
             (contents / "Info.plist").write_bytes(plistlib.dumps(
                 {"CFBundleShortVersionString": "0.2.0", "CFBundleVersion": "12"}))
-            self.assertEqual(xcode.bundle_versions(directory), [("Music Assistant One.app", "0.2.0", "12")])
+            self.assertEqual(xcode.bundle_versions(directory), [("Orchestrion.app", "0.2.0", "12")])
 
 
 class CoverageTests(unittest.TestCase):

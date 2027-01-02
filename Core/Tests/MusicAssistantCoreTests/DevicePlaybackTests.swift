@@ -96,7 +96,7 @@ private func song(_ id: String) -> MediaItem {
     ))
     #expect(AudioFileStore.scope(server: server, account: "one").count == 64)
     let request = try IndependentAudioClient(server: server, token: "example-token").audioRequest(for: song("A & B"))
-    #expect(request.url?.path == "/prefix/one/v1/file.m4a")
+    #expect(request.url?.path == "/prefix/orchestrion/v1/file.m4a")
     #expect(try URLComponents(url: #require(request.url), resolvingAgainstBaseURL: false)?.queryItems?.first?
         .value == song("A & B").uri)
     #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer example-token")

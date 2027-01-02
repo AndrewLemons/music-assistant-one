@@ -13,7 +13,7 @@ import asc  # noqa: E402
 import deliver  # noqa: E402
 from github import GitHubError  # noqa: E402
 
-RELEASE_BODY = """## [0.2.0](https://github.com/AndrewLemons/music-assistant-one/compare/v0.1.6...v0.2.0) (2026-11-04)
+RELEASE_BODY = """## [0.2.0](https://github.com/AndrewLemons/orchestrion/compare/v0.1.6...v0.2.0) (2026-11-04)
 
 
 ### ⚠ BREAKING CHANGES
@@ -79,7 +79,7 @@ class TokenTests(unittest.TestCase):
 
 
 class VersionTests(unittest.TestCase):
-    def pull(self, title, branch="release-please--branches--main--components--music-assistant-one", base="main"):
+    def pull(self, title, branch="release-please--branches--main--components--orchestrion", base="main"):
         return {"title": title, "head": {"ref": branch}, "base": {"ref": base}}
 
     def test_internal_builds_use_the_release_pr_version(self):
@@ -169,9 +169,9 @@ class SigningTests(unittest.TestCase):
 
 class ConfigTests(unittest.TestCase):
     def test_reads_values_without_trailing_comments(self):
-        text = "MARKETING_VERSION = 0.2.0 // x-release-please-version\nONE_BUNDLE_ID = com.example.app\n"
+        text = "MARKETING_VERSION = 0.2.0 // x-release-please-version\nAPP_BUNDLE_ID = com.example.app\n"
         self.assertEqual(deliver.xcconfig("MARKETING_VERSION", text), "0.2.0")
-        self.assertEqual(deliver.xcconfig("ONE_BUNDLE_ID", text), "com.example.app")
+        self.assertEqual(deliver.xcconfig("APP_BUNDLE_ID", text), "com.example.app")
         with self.assertRaises(SystemExit):
             deliver.xcconfig("MISSING", text)
 

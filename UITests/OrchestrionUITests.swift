@@ -1,6 +1,6 @@
 import XCTest
 
-final class MusicAssistantOneUITests: XCTestCase {
+final class OrchestrionUITests: XCTestCase {
     @MainActor
     private func allowLocalDiscoveryPrompt() {
         addUIInterruptionMonitor(withDescription: "Local network discovery") { alert in
@@ -275,7 +275,7 @@ final class MusicAssistantOneUITests: XCTestCase {
             XCTAssertTrue(about.waitForExistence(timeout: 5))
             about.trigger()
         #endif
-        XCTAssertTrue(app.staticTexts["Music Assistant One"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Orchestrion"].waitForExistence(timeout: 5))
         let erase = app.buttons["Erase Local Data…"]
         #if os(iOS)
             if !erase.exists || !erase.isHittable {
@@ -477,7 +477,7 @@ final class MusicAssistantOneUITests: XCTestCase {
     }
 }
 
-private extension MusicAssistantOneUITests {
+private extension OrchestrionUITests {
     /// Visible text, whether exposed as static text or within a combined row label.
     func text(_ app: XCUIApplication, _ prefix: String) -> XCUIElement {
         app.descendants(matching: .any)

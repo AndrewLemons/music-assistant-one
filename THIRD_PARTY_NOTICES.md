@@ -1,6 +1,6 @@
 # Third-party notices
 
-Music Assistant One is independently developed. Music Assistant and Sendspin names identify interoperability; they do not imply endorsement.
+Orchestrion is independently developed. Music Assistant and Sendspin names identify interoperability; they do not imply endorsement.
 
 The app uses SendspinKit at the revision in `patches/sendspinkit.json`, modified only by the documented Release compatibility patch. Upstream source and provenance are downloaded by `make bootstrap`. Runtime versions are locked in `Package.resolved`.
 
@@ -334,7 +334,7 @@ Source: https://github.com/Sendspin/SendspinKit/tree/accbc9ebde17b8af1925fd3f84d
 
 Source: https://github.com/music-assistant/server
 
-The published server image (`ServerCompanion/Dockerfile`) is the unmodified official Music Assistant server image, licensed under Apache-2.0, with the Music Assistant One provider added. The base image's software, including its bundled Python packages, FFmpeg, and operating system packages, retains its upstream licenses and notices inside the image. Each published image includes an SBOM listing those components.
+The published server image (`ServerCompanion/Dockerfile`) is the unmodified official Music Assistant server image, licensed under Apache-2.0, with the Orchestrion provider added. The base image's software, including its bundled Python packages, FFmpeg, and operating system packages, retains its upstream licenses and notices inside the image. Each published image includes an SBOM listing those components.
 
 ## Development-only tools
 

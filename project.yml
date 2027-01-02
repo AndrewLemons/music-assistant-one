@@ -1,6 +1,6 @@
-name: MusicAssistantOne
+name: Orchestrion
 options:
-  bundleIdPrefix: com.lemonyclick.music-assistant-one
+  bundleIdPrefix: com.lemonyclick.orchestrion
   deploymentTarget:
     iOS: '26.0'
     macOS: '26.0'
@@ -21,8 +21,8 @@ settings:
     'LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]': '$(inherited) @executable_path/../Frameworks'
     'LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]': '$(inherited) @executable_path/Frameworks'
 targets:
-  MusicAssistantOne:
-    productName: Music Assistant One
+  Orchestrion:
+    productName: Orchestrion
     type: application
     supportedDestinations: [iOS, macOS]
     sources:
@@ -44,30 +44,30 @@ targets:
         platformFilter: iOS
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(ONE_BUNDLE_ID)
-        PRODUCT_NAME: Music Assistant One
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        PRODUCT_NAME: Orchestrion
         INFOPLIST_FILE: App/Resources/Info.plist
         # The simulator needs no approval for CarPlay; devices do. See docs/CARPLAY.md.
-        'CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]': $(ONE_IOS_ENTITLEMENTS)
+        'CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]': $(APP_IOS_ENTITLEMENTS)
         'CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]': App/Resources/CarPlay.entitlements
-        'CODE_SIGN_ENTITLEMENTS[sdk=macosx*]': App/Resources/MusicAssistantOne.entitlements
+        'CODE_SIGN_ENTITLEMENTS[sdk=macosx*]': App/Resources/Orchestrion.entitlements
         'ENABLE_HARDENED_RUNTIME[sdk=macosx*]': YES
         TARGETED_DEVICE_FAMILY: '1,2'
         SUPPORTS_MACCATALYST: NO
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     scheme:
-      testTargets: [MusicAssistantOneUITests, PlaybackTests]
-  MusicAssistantOneUITests:
+      testTargets: [OrchestrionUITests, PlaybackTests]
+  OrchestrionUITests:
     type: bundle.ui-testing
     supportedDestinations: [iOS, macOS]
     sources: [UITests]
     dependencies:
-      - target: MusicAssistantOne
+      - target: Orchestrion
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: $(ONE_BUNDLE_ID).uitests
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).uitests
 
   RemoteMediaExtension:
     type: extensionkit-extension
@@ -81,7 +81,7 @@ targets:
       - package: MusicAssistantCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(ONE_BUNDLE_ID).remote-media
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).remote-media
         INFOPLIST_FILE: RemoteMedia/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/Resources/RemotePlayback.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -93,7 +93,7 @@ targets:
     sources: [SpeakerCard]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(ONE_BUNDLE_ID).speaker-card
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).speaker-card
         INFOPLIST_FILE: SpeakerCard/Info.plist
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
@@ -128,7 +128,7 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: $(ONE_BUNDLE_ID).playbacktests
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).playbacktests
         # The remote media extension's APIs need iOS 27; the app itself supports macOS 26.
         IPHONEOS_DEPLOYMENT_TARGET: '27.0'
         MACOSX_DEPLOYMENT_TARGET: '26.0'

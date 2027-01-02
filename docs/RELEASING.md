@@ -20,7 +20,7 @@ Every push to main runs `release.yml`:
 1. **Release Please** opens or updates the release PR. That PR bumps `version.txt`, `.release-please-manifest.json`, `CHANGELOG.md`, and `MARKETING_VERSION` in `Config/Version.xcconfig`. When the release PR itself merges, Release Please tags `vX.Y.Z` and publishes the GitHub release. It runs as the repository's GitHub App, so the release PR runs CI like any other PR.
 2. **Delivery** depends on what was pushed:
    - **An ordinary merge that changes the app** goes to TestFlight for **internal testers**. Its version is the open release PR's version (or the next patch), because Apple closes a version to new builds once it ships on the App Store. What to Test lists the commits since the previous build. Docs-only or CI-only merges are not uploaded.
-   - **A release** goes to TestFlight for internal and **public** testers, using the tag. It's submitted for Beta App Review, with the changelog as What to Test. The release also gets a Developer ID-signed, notarized Mac app attached as `MusicAssistantOne-X.Y.Z-macOS.zip` (with a build provenance attestation). The server image is published, and the [App Review server](#app-review-server) is redeployed.
+   - **A release** goes to TestFlight for internal and **public** testers, using the tag. It's submitted for Beta App Review, with the changelog as What to Test. The release also gets a Developer ID-signed, notarized Mac app attached as `Orchestrion-X.Y.Z-macOS.zip` (with a build provenance attestation). The server image is published, and the [App Review server](#app-review-server) is redeployed.
 
 Debug symbols for every delivery are kept as workflow artifacts for 90 days. App Store Connect also receives the iOS symbols.
 
@@ -46,7 +46,7 @@ Repository settings live outside the code, so they are listed here.
 
 Pull requests created with `GITHUB_TOKEN` don't run workflows. A private GitHub App lets Release Please and the tools-update job open PRs that run CI.
 
-1. **Settings → Developer settings → GitHub Apps → New GitHub App.** Name it something like `music-assistant-one-release`, set the homepage to this repository, and turn off webhooks.
+1. **Settings → Developer settings → GitHub Apps → New GitHub App.** Name it something like `orchestrion-release`, set the homepage to this repository, and turn off webhooks.
 2. Repository permissions: **Contents** read and write, **Pull requests** read and write, **Issues** read and write (for Release Please labels). Nothing else. Allow installation **only on this account**.
 3. Install it on this repository only. Note the **Client ID** and generate a **private key**.
 
@@ -93,7 +93,7 @@ The `review-server` environment (limited to `main`) holds the `RAILWAY_TOKEN` se
 
 ## Server image
 
-`server-image.yml` builds `ServerCompanion/` for `linux/amd64` and `linux/arm64` and pushes `ghcr.io/andrewlemons/music-assistant-one-server` with `GITHUB_TOKEN`. It first builds and tests the image from the release tag with `make test-server-image`. For the newest release it publishes the tags users already know from the official image (`latest`, `stable`, the Music Assistant minor such as `2.11`, and the full version such as `2.11.3`), plus a pinned `<server>-<release>` tag such as `2.11.3-0.2.0`. The image includes an SBOM and a GitHub build provenance attestation.
+`server-image.yml` builds `ServerCompanion/` for `linux/amd64` and `linux/arm64` and pushes `ghcr.io/andrewlemons/orchestrion-server` with `GITHUB_TOKEN`. It first builds and tests the image from the release tag with `make test-server-image`. For the newest release it publishes the tags users already know from the official image (`latest`, `stable`, the Music Assistant minor such as `2.11`, and the full version such as `2.11.3`), plus a pinned `<server>-<release>` tag such as `2.11.3-0.2.0`. The image includes an SBOM and a GitHub build provenance attestation.
 
 To republish a release, for example after a registry outage, run **Server image** from the Actions tab with its `vX.Y.Z` tag. Republishing an older release updates only its pinned tag, never `latest` or the other shared tags.
 
