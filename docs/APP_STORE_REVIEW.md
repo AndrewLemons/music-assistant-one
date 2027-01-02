@@ -28,7 +28,7 @@ If any feature needs special setup, name it in the notes. Attach a short recordi
 
 ## Store listing copy
 
-- **Name:** Orchestrion
+- **Name:** Orchestrion Player (the App Store name; "Orchestrion" was taken. The app calls itself Orchestrion.)
 - **Subtitle:** Your Music Assistant player
 - **Category:** Music
 - **Description:** Connect to your own Music Assistant server to browse your library, search music, manage playback queues, and control compatible speakers. Enable This Device to listen on your iPhone or iPad through Sendspin. Orchestrion is an independent client and requires a server you set up separately. Music providers and account management remain in Music Assistant. Local network access is used to find nearby servers; you can also enter a server address manually.
