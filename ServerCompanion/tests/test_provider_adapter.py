@@ -19,7 +19,7 @@ import unittest
 class ProviderAdapterTests(unittest.IsolatedAsyncioTestCase):
     def adapter(self):
         sys.path.insert(0, os.environ["MA_SERVER_SOURCE"])
-        directory = Path(__file__).parents[1] / "music_assistant_one"
+        directory = Path(__file__).parents[1] / "orchestrion"
         spec = importlib.util.spec_from_file_location("one_adapter_interop", directory / "__init__.py",
                                                      submodule_search_locations=[str(directory)])
         module = importlib.util.module_from_spec(spec)
@@ -58,7 +58,7 @@ class ProviderAdapterTests(unittest.IsolatedAsyncioTestCase):
 
         # The adapter's real QueueItem, auth scope check, and FFMpeg process run
         # against a deterministic source without operating a real music account.
-        provider = object.__new__(module.OneAudioProvider)
+        provider = object.__new__(module.OrchestrionAudioProvider)
         provider.mass = SimpleNamespace(
             webserver=SimpleNamespace(auth=SimpleNamespace(authenticate_with_token=authenticate)),
             music=SimpleNamespace(get_item_by_uri=get_item),

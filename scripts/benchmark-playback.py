@@ -30,7 +30,7 @@ import sys
 import tempfile
 from aiohttp import web
 
-root = Path('/companion/music_assistant_one')
+root = Path('/companion/orchestrion')
 spec = importlib.util.spec_from_file_location('benchmark_adapter', root / '__init__.py', submodule_search_locations=[str(root)])
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
@@ -55,11 +55,11 @@ async def application():
     service = module.AudioService(Path(tempfile.mkdtemp()), authenticate, revalidate, render)
     await service.start()
     app = web.Application()
-    app.router.add_get('/one/v1/capabilities', service.capabilities)
-    app.router.add_post('/one/v1/resolve', service.resolve)
-    app.router.add_get('/one/v1/file.m4a', service.file)
-    app.router.add_get('/one/v1/audio/{ticket}.m4a', service.audio)
-    app.router.add_get('/one/v1/stream/{ticket}/{file}', service.stream)
+    app.router.add_get('/orchestrion/v1/capabilities', service.capabilities)
+    app.router.add_post('/orchestrion/v1/resolve', service.resolve)
+    app.router.add_get('/orchestrion/v1/file.m4a', service.file)
+    app.router.add_get('/orchestrion/v1/audio/{ticket}.m4a', service.audio)
+    app.router.add_get('/orchestrion/v1/stream/{ticket}/{file}', service.stream)
     async def reset(request):
         await authenticate(request)
         await service.close()
@@ -134,7 +134,7 @@ def measure(label, companion, device, temporary, binary_directory, image, count)
         deadline = time.monotonic() + 30
         while True:
             try:
-                with urlopen(url + "/one/v1/capabilities", timeout=1):
+                with urlopen(url + "/orchestrion/v1/capabilities", timeout=1):
                     break
             except HTTPError as error:
                 if error.code == 401:
@@ -184,7 +184,7 @@ def main():
     spec = importlib.util.spec_from_file_location("server_image", ROOT / "scripts/server-image.py")
     server_image = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(server_image)
-    image = arguments.image or f"music-assistant-one-server:{server_image.music_assistant_version()}"
+    image = arguments.image or f"orchestrion-server:{server_image.music_assistant_version()}"
     run(["swift", "build", "--package-path", "Core"], capture_output=True)
     binary_directory = Path(run(["swift", "build", "--package-path", "Core", "--show-bin-path"], capture_output=True).stdout.strip())
     with tempfile.TemporaryDirectory(prefix="one-playback-") as directory:
@@ -195,7 +195,7 @@ def main():
         if arguments.baseline_ref:
             revision = run(["git", "rev-parse", "--verify", "--end-of-options", arguments.baseline_ref + "^{commit}"], capture_output=True).stdout.strip()
             companion = temporary / "baseline"
-            paths = run(["git", "ls-tree", "-r", "--name-only", revision, "ServerCompanion/music_assistant_one"], capture_output=True).stdout.splitlines()
+            paths = run(["git", "ls-tree", "-r", "--name-only", revision, "ServerCompanion/orchestrion"], capture_output=True).stdout.splitlines()
             for path in paths:
                 destination = companion / Path(path).relative_to("ServerCompanion")
                 destination.parent.mkdir(parents=True, exist_ok=True)

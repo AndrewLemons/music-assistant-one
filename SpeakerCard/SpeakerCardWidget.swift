@@ -77,7 +77,7 @@ private struct SpeakerCardView: View {
                 .background(.quaternary, in: .rect(cornerRadius: 8))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Music Assistant One").font(.subheadline.weight(.semibold))
+                Text("Orchestrion").font(.subheadline.weight(.semibold))
                 Text("Unlock to see what’s playing").font(.subheadline).foregroundStyle(.secondary)
             }
             .lineLimit(1)

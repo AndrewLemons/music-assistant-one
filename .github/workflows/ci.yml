@@ -128,7 +128,7 @@ jobs:
         run: make generate
       - name: Generated project and locks are committed
         run: |
-          git diff --exit-code -- MusicAssistantOne.xcodeproj Integration/Package.resolved || {
+          git diff --exit-code -- Orchestrion.xcodeproj Integration/Package.resolved || {
             echo "::error::Run 'make generate' and commit the result."; exit 1; }
       - name: Restore compilation cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -143,7 +143,7 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: python3 scripts/xcode.py build --platform "$PLATFORM" --cache ~/.cache/xcode-cas
       - name: Package resolution unchanged
-        run: git diff --exit-code -- MusicAssistantOne.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+        run: git diff --exit-code -- Orchestrion.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
       - name: Protocol compatibility (Release)
         if: matrix.platform == 'macos'
         run: make interop

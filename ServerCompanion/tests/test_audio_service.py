@@ -10,7 +10,7 @@ from pathlib import Path
 from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestServer
 
-SOURCE = Path(__file__).parents[1] / "music_assistant_one" / "audio_service.py"
+SOURCE = Path(__file__).parents[1] / "orchestrion" / "audio_service.py"
 SPEC = importlib.util.spec_from_file_location("one_audio_service", SOURCE)
 SERVICE = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = SERVICE
@@ -50,12 +50,12 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
         self.service = SERVICE.AudioService(Path(self.temporary.name), authenticate, revalidate, render)
         await self.service.start()
         application = web.Application()
-        application.router.add_get("/one/v1/capabilities", self.service.capabilities)
-        application.router.add_post("/one/v1/resolve", self.service.resolve)
-        application.router.add_post("/one/v1/prepare", self.service.prepare_window)
-        application.router.add_get("/one/v1/file.m4a", self.service.file)
-        application.router.add_get("/one/v1/audio/{ticket}.m4a", self.service.audio)
-        application.router.add_get("/one/v1/stream/{ticket}/{file}", self.service.stream)
+        application.router.add_get("/orchestrion/v1/capabilities", self.service.capabilities)
+        application.router.add_post("/orchestrion/v1/resolve", self.service.resolve)
+        application.router.add_post("/orchestrion/v1/prepare", self.service.prepare_window)
+        application.router.add_get("/orchestrion/v1/file.m4a", self.service.file)
+        application.router.add_get("/orchestrion/v1/audio/{ticket}.m4a", self.service.audio)
+        application.router.add_get("/orchestrion/v1/stream/{ticket}/{file}", self.service.stream)
         self.server = TestServer(application)
         await self.server.start_server()
         self.client = ClientSession()
@@ -71,7 +71,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
         return self.server.make_url(path)
 
     async def resolve(self, uri="library://track/one"):
-        async with self.client.post(self.url("/one/v1/resolve"), headers=self.auth, json={"uri": uri}) as response:
+        async with self.client.post(self.url("/orchestrion/v1/resolve"), headers=self.auth, json={"uri": uri}) as response:
             self.assertEqual(response.status, 200)
             body = await response.json()
             self.assertNotIn("fixture", str(body))
@@ -86,7 +86,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_preparation_window_serializes_and_survives_preemption_until_withdrawn(self):
         self.release = asyncio.Event()
-        async with self.client.post(self.url("/one/v1/prepare"), headers=self.auth,
+        async with self.client.post(self.url("/orchestrion/v1/prepare"), headers=self.auth,
                                     json={"uris": ["library://track/one", "library://track/two"]}) as response:
             self.assertEqual(response.status, 200)
         await asyncio.sleep(0.1)
@@ -100,7 +100,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
         self.service.preempt(identity, "other")
         self.assertTrue(all(not render.task.cancelling() for render in self.service.pending.values()))
         self.assertTrue(all(not self.service.abandoned(render) for render in self.service.pending.values()))
-        async with self.client.post(self.url("/one/v1/prepare"), headers=self.auth,
+        async with self.client.post(self.url("/orchestrion/v1/prepare"), headers=self.auth,
                                     json={"uris": []}) as response:
             self.assertEqual(response.status, 200)
         await self.settle()
@@ -110,7 +110,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
         self.release = asyncio.Event()
         now = self.service.clock()
         self.service.clock = lambda: now
-        async with self.client.post(self.url("/one/v1/prepare"), headers=self.auth,
+        async with self.client.post(self.url("/orchestrion/v1/prepare"), headers=self.auth,
                                     json={"uris": ["library://track/one"]}) as response:
             self.assertEqual(response.status, 200)
         resolved = await self.resolve()
@@ -119,7 +119,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status, 200)
         render = next(iter(self.service.pending.values()))
         # Another device on this account replaces its window while this device listens.
-        async with self.client.post(self.url("/one/v1/prepare"), headers=self.auth,
+        async with self.client.post(self.url("/orchestrion/v1/prepare"), headers=self.auth,
                                     json={"uris": []}) as response:
             self.assertEqual(response.status, 200)
         await asyncio.sleep(0.1)
@@ -136,7 +136,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_expired_window_releases_both_active_and_slot_waiting_renders(self):
         self.release = asyncio.Event()
-        async with self.client.post(self.url("/one/v1/prepare"), headers=self.auth,
+        async with self.client.post(self.url("/orchestrion/v1/prepare"), headers=self.auth,
                                     json={"uris": ["library://track/one", "library://track/two"]}) as response:
             self.assertEqual(response.status, 200)
         await asyncio.sleep(0.1)
@@ -155,7 +155,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
         self.service.hints[identity] = (10, {flac})
         self.service.clock = lambda: 11
         self.assertFalse(self.service.hinted(flac))
-        async with self.client.post(self.url("/one/v1/resolve"), headers=self.auth,
+        async with self.client.post(self.url("/orchestrion/v1/resolve"), headers=self.auth,
                                     json={"uri": "library://track/one", "format": "aac"}) as response:
             body = await response.json()
         self.assertTrue(body["path"].endswith(".m4a"))
@@ -165,16 +165,16 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await response.read())[4:8], b"ftyp")
         async with self.client.get(self.url("/" + body["path"].replace(".m4a", ".flac"))) as response:
             self.assertEqual(response.status, 404)
-        async with self.client.post(self.url("/one/v1/prepare"), json={"uris": []}) as response:
+        async with self.client.post(self.url("/orchestrion/v1/prepare"), json={"uris": []}) as response:
             self.assertEqual(response.status, 401)
-        async with self.client.post(self.url("/one/v1/resolve"), headers=self.auth,
+        async with self.client.post(self.url("/orchestrion/v1/resolve"), headers=self.auth,
                                     json={"uri": "library://track/one", "format": "mp3"}) as response:
             self.assertEqual(response.status, 400)
 
     async def test_disconnected_file_request_releases_its_render_lease(self):
         self.release = asyncio.Event()
         request = asyncio.create_task(self.client.get(
-            self.url("/one/v1/file.m4a?uri=library://track/disconnected"), headers=self.auth))
+            self.url("/orchestrion/v1/file.m4a?uri=library://track/disconnected"), headers=self.auth))
         await asyncio.sleep(0.1)
         render = next(iter(self.service.pending.values()))
         self.assertEqual(render.waiters, 1)
@@ -184,10 +184,10 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(render.waiters, 0)
 
     async def test_capabilities_and_full_files_require_authentication(self):
-        for path in ["/one/v1/capabilities", "/one/v1/file.m4a?uri=library://track/one"]:
+        for path in ["/orchestrion/v1/capabilities", "/orchestrion/v1/file.m4a?uri=library://track/one"]:
             async with self.client.get(self.url(path)) as response:
                 self.assertEqual(response.status, 401)
-        async with self.client.get(self.url("/one/v1/capabilities"), headers=self.auth) as response:
+        async with self.client.get(self.url("/orchestrion/v1/capabilities"), headers=self.auth) as response:
             body = await response.json()
             self.assertTrue(body["downloads"])
             self.assertEqual(body["version"], 3)
@@ -215,7 +215,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status, 200)
                 return await response.read()
 
-        results = await asyncio.gather(fetch(path), fetch("/one/v1/file.m4a?uri=library://track/one", self.auth))
+        results = await asyncio.gather(fetch(path), fetch("/orchestrion/v1/file.m4a?uri=library://track/one", self.auth))
         self.assertEqual(results, [self.body, self.body])
         self.assertEqual(self.render_count, 1)
 
@@ -237,7 +237,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_resolve_starts_rendering_and_reports_completed_audio(self):
         first = await self.resolve()
         self.assertFalse(first["ready"])
-        self.assertTrue(first["stream"].startswith("one/v1/stream/") and first["stream"].endswith("/index.m3u8"))
+        self.assertTrue(first["stream"].startswith("orchestrion/v1/stream/") and first["stream"].endswith("/index.m3u8"))
         await self.settle()
         self.assertEqual(self.render_count, 1)
         self.assertTrue((await self.resolve())["ready"])
@@ -297,7 +297,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_waiting_downloads_keep_a_render_alive(self):
         self.release = asyncio.Event()
         download = asyncio.create_task(self.client.get(
-            self.url("/one/v1/file.m4a?uri=library://track/one"), headers=self.auth))
+            self.url("/orchestrion/v1/file.m4a?uri=library://track/one"), headers=self.auth))
         await asyncio.sleep(0.05)
         now = self.service.clock()
         self.service.clock = lambda: now + SERVICE.ABANDON_AFTER + 1
@@ -309,7 +309,7 @@ class AudioServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_live_streams_http_urls_and_path_injection_are_rejected(self):
         for uri in ["http://localhost/private", "library://radio/one", "../../secret", "library://track/one\n"]:
-            async with self.client.post(self.url("/one/v1/resolve"), headers=self.auth, json={"uri": uri}) as response:
+            async with self.client.post(self.url("/orchestrion/v1/resolve"), headers=self.auth, json={"uri": uri}) as response:
                 self.assertIn(response.status, [400, 422])
         self.assertEqual(self.render_count, 0)
 

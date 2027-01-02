@@ -25,7 +25,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "artifacts" / "ci"
 DERIVED_DATA = ROOT / "DerivedData-ci"
-PROJECT = ["-project", "MusicAssistantOne.xcodeproj", "-scheme", "MusicAssistantOne"]
+PROJECT = ["-project", "Orchestrion.xcodeproj", "-scheme", "Orchestrion"]
 # Settings shared by every CI build: no signing identity, no indexing, and exactly the
 # committed package versions (a lock change must be reviewed, never resolved silently).
 COMMON = ["-derivedDataPath", str(DERIVED_DATA), "-onlyUsePackageVersionsFromResolvedFile", "-showBuildTimingSummary",
@@ -38,8 +38,8 @@ DESTINATIONS = {"macos": "generic/platform=macOS", "ios": "generic/platform=iOS 
 # ui: UI tests only, for local runs.
 SUITES = {
     "unit": ("macos", ["PlaybackTests"]),
-    "ios": ("ios", ["PlaybackTests", "MusicAssistantOneUITests"]),
-    "ui": ("ios", ["MusicAssistantOneUITests"]),
+    "ios": ("ios", ["PlaybackTests", "OrchestrionUITests"]),
+    "ui": ("ios", ["OrchestrionUITests"]),
 }
 CONSOLE = re.compile(r"error:|\*\* (BUILD|TEST|ARCHIVE|EXPORT)|Test Case .* (passed|failed) \(|"
                      r"^\s*✘|^✔ Test run|Executed \d+ test|Testing failed|encountered an error|"

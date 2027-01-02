@@ -25,7 +25,7 @@ make test-server-image
 make lint
 make build-macos
 make build-ios
-xcodebuild -project MusicAssistantOne.xcodeproj -scheme MusicAssistantOne -destination 'platform=iOS Simulator,id=6B052F38-2819-4CE4-B561-E810F0B15DC3' -derivedDataPath DerivedData-ci CODE_SIGNING_ALLOWED=NO -only-testing:PlaybackTests -parallel-testing-enabled NO -collect-test-diagnostics never test
+xcodebuild -project Orchestrion.xcodeproj -scheme Orchestrion -destination 'platform=iOS Simulator,id=6B052F38-2819-4CE4-B561-E810F0B15DC3' -derivedDataPath DerivedData-ci CODE_SIGNING_ALLOWED=NO -only-testing:PlaybackTests -parallel-testing-enabled NO -collect-test-diagnostics never test
 python3 scripts/check-interop.py
 python3 -m unittest discover -s scripts/tests
 make secrets
@@ -52,7 +52,7 @@ python3 scripts/benchmark-playback.py --reliability --seek --output /tmp/one-mp4
 python3 scripts/benchmark-playback.py --reliability --seek --output /tmp/one-mp4-seek-recheck
 python3 scripts/benchmark-playback.py --reliability --audible-seek --output /tmp/one-audible-seek-final
 # The native-control probe exits 1; the companion MP4 probe and overall command exit 0.
-xcodebuild -project MusicAssistantOne.xcodeproj -scheme MusicAssistantOne -destination 'platform=iOS Simulator,id=6B052F38-2819-4CE4-B561-E810F0B15DC3' -derivedDataPath /tmp/one-mp4-derived -only-testing:PlaybackTests CODE_SIGNING_ALLOWED=NO test
-xcodebuild -project MusicAssistantOne.xcodeproj -scheme MusicAssistantOne -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/one-mp4-derived CODE_SIGNING_ALLOWED=NO build
-xcodebuild -project MusicAssistantOne.xcodeproj -scheme MusicAssistantOne -configuration Release -destination 'generic/platform=macOS' -derivedDataPath /tmp/one-mp4-derived CODE_SIGNING_ALLOWED=NO build
-# /tmp/one-mp4-derived removed after builds. Fixture containers removed by each harness.
+xcodebuild -project Orchestrion.xcodeproj -scheme Orchestrion -destination 'platform=iOS Simulator,id=6B052F38-2819-4CE4-B561-E810F0B15DC3' -derivedDataPath /tmp/orchestrion-mp4-derived -only-testing:PlaybackTests CODE_SIGNING_ALLOWED=NO test
+xcodebuild -project Orchestrion.xcodeproj -scheme Orchestrion -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/orchestrion-mp4-derived CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project Orchestrion.xcodeproj -scheme Orchestrion -configuration Release -destination 'generic/platform=macOS' -derivedDataPath /tmp/orchestrion-mp4-derived CODE_SIGNING_ALLOWED=NO build
+# /tmp/orchestrion-mp4-derived removed after builds. Fixture containers removed by each harness.

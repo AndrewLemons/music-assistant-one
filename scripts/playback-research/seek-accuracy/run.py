@@ -23,7 +23,7 @@ def docker_run(arguments):
 def main(output, image):
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    image = image or "music-assistant-one-server:2.10.9"
+    image = image or "orchestrion-server:2.10.9"
     with tempfile.TemporaryDirectory(prefix="one-audible-seek-") as directory:
         temporary = Path(directory)
         docker = ["-v", f"{temporary}:/w"]

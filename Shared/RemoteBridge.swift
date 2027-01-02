@@ -9,7 +9,7 @@
     /// iOS keeps the extension off the local network, where most Music Assistant servers are. The
     /// app can reach them, so it hands the extension the artwork and runs its commands.
     struct RemoteSharedValue: Sendable {
-        private static let service = "app.musicassistant.one.remote-playback"
+        private static let service = "com.lemonyclick.orchestrion.remote-playback"
         let name: String
 
         func read() -> Data? {
@@ -215,8 +215,8 @@
     /// Carries commands from the extension to the running app. The command itself travels through
     /// the Keychain group, so another app can't forge one; Darwin notifications only signal it.
     enum RemoteCommandRelay {
-        private static let commandSignal = "com.lemonyclick.music-assistant-one.remote-command"
-        private static let receiptSignal = "com.lemonyclick.music-assistant-one.remote-command-received"
+        private static let commandSignal = "com.lemonyclick.orchestrion.remote-command"
+        private static let receiptSignal = "com.lemonyclick.orchestrion.remote-command-received"
         private static let value = RemoteSharedValue(name: "command")
 
         /// Extension: sends a command. Returns whether the app took it within a moment.

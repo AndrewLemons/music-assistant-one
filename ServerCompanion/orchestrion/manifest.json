@@ -1,0 +1,12 @@
+{
+  "type": "plugin",
+  "domain": "orchestrion",
+  "stage": "alpha",
+  "name": "Orchestrion Audio",
+  "description": "Independent device playback and offline audio preparation for Orchestrion.",
+  "codeowners": ["@AndrewLemons"],
+  "documentation": "https://github.com/AndrewLemons/orchestrion/tree/main/ServerCompanion",
+  "multi_instance": false,
+  "builtin": false,
+  "requirements": []
+}

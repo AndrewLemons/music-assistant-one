@@ -3,7 +3,7 @@ import MusicAssistantCore
 import Security
 
 enum CredentialStore {
-    private static let service = "app.musicassistant.one.credentials"
+    private static let service = "com.lemonyclick.orchestrion.credentials"
     static func token(for address: ServerAddress) throws -> String? {
         var query = base(address)
         query[kSecReturnData as String] = true

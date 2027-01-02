@@ -149,7 +149,7 @@ struct OnboardingView: View {
     private var header: some View {
         VStack(spacing: 12) {
             AppGlyph(size: 72)
-            Text(isReturning ? "Sign In Again" : "Music Assistant One")
+            Text(isReturning ? "Sign In Again" : "Orchestrion")
                 .font(.title.bold())
             Text(
                 isReturning

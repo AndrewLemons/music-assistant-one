@@ -205,9 +205,9 @@ public struct Player: Identifiable, Sendable, Equatable {
     }
 
     /// How this app describes itself when it registers as a player.
-    public static let manufacturer = "Music Assistant One"
+    public static let manufacturer = "Orchestrion"
     /// Follows the device's name when it registers.
-    public static let nameSuffix = " · Music Assistant One"
+    public static let nameSuffix = " · Orchestrion"
 
     public func represents(localPlayerID: String?) -> Bool {
         guard let localPlayerID else { return false }

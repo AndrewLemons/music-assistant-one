@@ -42,7 +42,7 @@ REVIEW_PLAYLISTS = {"Morning Mix", "Evening Mix"}
 
 
 def call(url, body=None, token=None):
-    headers = {"Content-Type": "application/json", "User-Agent": "music-assistant-one-tests"} | (
+    headers = {"Content-Type": "application/json", "User-Agent": "orchestrion-tests"} | (
         {"Authorization": f"Bearer {token}"} if token else {})
     data = json.dumps(body).encode() if body is not None else None
     with urlopen(Request(url, data, headers), timeout=10) as response:
@@ -68,12 +68,12 @@ def check_server(url, version):
     _, setup = call(f"{url}/setup", {"username": "image-test", "password": secrets.token_urlsafe(24)})
     token = setup["token"]
     call(f"{url}/api", {"message_id": "1", "command": "config/providers/setup",
-                        "args": {"provider_domain": "music_assistant_one"}}, token)
-    _, capabilities = eventually(lambda: call(f"{url}/one/v1/capabilities", token=token), "Provider setup", 60)
+                        "args": {"provider_domain": "orchestrion"}}, token)
+    _, capabilities = eventually(lambda: call(f"{url}/orchestrion/v1/capabilities", token=token), "Provider setup", 60)
     if capabilities.get("version") != 3:
         raise RuntimeError(f"Unexpected capabilities: {capabilities}")
     try:
-        call(f"{url}/one/v1/capabilities")
+        call(f"{url}/orchestrion/v1/capabilities")
     except HTTPError as error:
         if error.code != 401:
             raise
@@ -84,9 +84,9 @@ def check_server(url, version):
 def test(image, version):
     # The installed copy must import against this server's internals and declare its manifest.
     docker_run(image, ["--entrypoint", "sh"], ["-c", f'''set -e
-python -c "import music_assistant.providers.music_assistant_one"
-python -c "import json, sys; assert json.load(open(sys.argv[1]))['domain'] == 'music_assistant_one'" \\
-  "$(python -c "{PROVIDERS}")/music_assistant_one/manifest.json"'''])
+python -c "import music_assistant.providers.orchestrion"
+python -c "import json, sys; assert json.load(open(sys.argv[1]))['domain'] == 'orchestrion'" \\
+  "$(python -c "{PROVIDERS}")/orchestrion/manifest.json"'''])
     # Transport tests plus the adapter interop test with this server's models and FFmpeg.
     docker_run(image, ["--volume", f"{context}:/companion:ro", "--entrypoint", "sh"], ["-c", f'''
 MA_SERVER_SOURCE="$(python -c "{SITE_PACKAGES}")" python -m unittest discover -s /companion/tests -v'''])
@@ -98,7 +98,7 @@ MA_SERVER_SOURCE="$(python -c "{SITE_PACKAGES}")" python -m unittest discover -s
         check_server("http://127.0.0.1:" + port.splitlines()[0].rsplit(":", 1)[1], version)
         logs = subprocess.run(["docker", "logs", container], capture_output=True, text=True, check=True)
         problems = [line for line in (logs.stdout + logs.stderr).splitlines()
-                    if "music_assistant_one" in line and re.search(r"error|exception|traceback", line, re.I)]
+                    if "orchestrion" in line and re.search(r"error|exception|traceback", line, re.I)]
         if problems:
             raise RuntimeError("Provider errors in server log:\n" + "\n".join(problems))
     finally:
@@ -175,7 +175,7 @@ def test_review(image):
                 raise
         else:
             raise RuntimeError("First-time setup was still open after seeding")
-        if call(f"{url}/one/v1/capabilities", token=token)[1].get("version") != 3:
+        if call(f"{url}/orchestrion/v1/capabilities", token=token)[1].get("version") != 3:
             raise RuntimeError("The companion provider is not serving the reviewer")
         # Changes made during a review disappear on the next start.
         api("music/favorites/add_item", item=tracks[0]["uri"])
@@ -197,7 +197,7 @@ def test_review(image):
 def main():
     command, *arguments = sys.argv[1:] or ["help"]
     version = music_assistant_version()
-    image = arguments[0] if arguments else f"music-assistant-one-server:{version}"
+    image = arguments[0] if arguments else f"orchestrion-server:{version}"
     if command == "version":
         print(version)
     elif command == "build":
@@ -206,12 +206,12 @@ def main():
     elif command == "test":
         test(image, version)
     elif command == "build-review":
-        review = arguments[1] if len(arguments) > 1 else f"music-assistant-one-review:{version}"
+        review = arguments[1] if len(arguments) > 1 else f"orchestrion-review:{version}"
         # `docker build` uses the local image store, so it can build on the image just built.
         subprocess.run(["docker", "build", "--build-arg", f"SERVER_IMAGE={image}", "--tag", review,
                         str(REVIEW_CONTEXT)], check=True, timeout=1800)
     elif command == "test-review":
-        test_review(arguments[0] if arguments else f"music-assistant-one-review:{version}")
+        test_review(arguments[0] if arguments else f"orchestrion-review:{version}")
     else:
         raise SystemExit(__doc__)
 

@@ -1,4 +1,4 @@
-# Music Assistant One
+# Orchestrion
 
 A native SwiftUI music player and [Music Assistant](https://www.music-assistant.io/) controller for Mac, iPhone, and iPad. Browse your library, control speakers, and take downloaded music with you. One **This Device** destination automatically chooses independent playback or Sendspin for synchronized listening.
 
@@ -15,10 +15,10 @@ Requires **Xcode 27**, macOS 26 or newer, Python 3, and Git. The app supports ma
 ```sh
 brew bundle            # installs mise; activate it in your shell (https://mise.jdx.dev)
 make tools bootstrap   # pinned tools, then the verified SendspinKit checkout
-open MusicAssistantOne.xcodeproj
+open Orchestrion.xcodeproj
 ```
 
-Select the **MusicAssistantOne** scheme and **My Mac** or an iOS simulator. For device or signed Mac builds, copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` and set your development team and, if needed, your own bundle identifier. iPhone builds with another team also need [CarPlay turned off](docs/CARPLAY.md#signing). Local signing settings are ignored by Git.
+Select the **Orchestrion** scheme and **My Mac** or an iOS simulator. For device or signed Mac builds, copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` and set your development team and, if needed, your own bundle identifier. iPhone builds with another team also need [CarPlay turned off](docs/CARPLAY.md#signing). Local signing settings are ignored by Git.
 
 SendspinKit is downloaded at an exact revision into `.dependencies/`, with one verified Release compatibility patch. No vendor source is tracked. Run `make bootstrap` before first opening Xcode and after dependency changes. See [dependency maintenance](docs/DEPENDENCIES.md).
 

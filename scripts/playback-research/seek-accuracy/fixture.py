@@ -7,8 +7,8 @@ import sys
 from music_assistant_models.enums import ContentType
 from music_assistant_models.media_items.audio_format import AudioFormat
 
-spec = importlib.util.spec_from_file_location("one_seek_adapter", "/companion/music_assistant_one/__init__.py",
-                                             submodule_search_locations=["/companion/music_assistant_one"])
+spec = importlib.util.spec_from_file_location("orchestrion_seek_adapter", "/companion/orchestrion/__init__.py",
+                                             submodule_search_locations=["/companion/orchestrion"])
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
 spec.loader.exec_module(module)

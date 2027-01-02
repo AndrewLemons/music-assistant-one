@@ -62,7 +62,7 @@ private struct AppIdentitySection: View {
             HStack(spacing: 14) {
                 AppGlyph(size: 56)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Music Assistant One").font(.headline)
+                    Text("Orchestrion").font(.headline)
                     Text("Version \(AppInfo.version)").font(.subheadline).foregroundStyle(.secondary)
                 }
             }
@@ -123,7 +123,7 @@ private struct ServerSection: View {
                 .contextMenu {
                     Button("Copy Details", systemImage: "doc.on.doc") {
                         UIPasteboard.general.string = """
-                        Music Assistant One \(AppInfo.version)
+                        Orchestrion \(AppInfo.version)
                         Command: \(report.outcome.rawValue) \(report.date.formatted(.iso8601))
                         Recent activity (UTC):
                         \(RemoteActivityLog.load())
@@ -599,7 +599,7 @@ enum AppInfo {
 
 enum AppLinks {
     static let audioCompanion =
-        URL(string: "https://github.com/AndrewLemons/music-assistant-one/blob/main/ServerCompanion/README.md")!
-    static let privacy = URL(string: "https://github.com/AndrewLemons/music-assistant-one/blob/main/PRIVACY.md")!
-    static let support = URL(string: "https://github.com/AndrewLemons/music-assistant-one/issues")!
+        URL(string: "https://github.com/AndrewLemons/orchestrion/blob/main/ServerCompanion/README.md")!
+    static let privacy = URL(string: "https://github.com/AndrewLemons/orchestrion/blob/main/PRIVACY.md")!
+    static let support = URL(string: "https://github.com/AndrewLemons/orchestrion/issues")!
 }

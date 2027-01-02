@@ -1,8 +1,8 @@
-# Privacy Policy for Music Assistant One
+# Privacy Policy for Orchestrion
 
 **Effective date:** January 1, 2027
 
-Music Assistant One is published by Lemony Click, LLC. The app connects to a Music Assistant server that you choose. The app has no analytics, advertising, or tracking services, and we do not sell app data. The server you choose receives the information needed to sign you in and provide music and playback controls.
+Orchestrion is published by Lemony Click, LLC. The app connects to a Music Assistant server that you choose. The app has no analytics, advertising, or tracking services, and we do not sell app data. The server you choose receives the information needed to sign you in and provide music and playback controls.
 
 ## Information on your device
 
@@ -18,4 +18,4 @@ We operate a limited Music Assistant instance for App Review with a dedicated re
 
 ## Changes and questions
 
-If our practices change, we will update this policy and its effective date. For questions about this policy, contact us through the [Music Assistant One project](https://github.com/AndrewLemons/music-assistant-one/issues). Please do not post personal information in a public issue.
+If our practices change, we will update this policy and its effective date. For questions about this policy, contact us through the [Orchestrion project](https://github.com/AndrewLemons/orchestrion/issues). Please do not post personal information in a public issue.

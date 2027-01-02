@@ -33,7 +33,7 @@
         private var requestedPrimary = false
         private var published: RemotePlaybackAttributes?
         private var recoveredSessions = false
-        private let logger = Logger(subsystem: "com.lemonyclick.music-assistant-one", category: "RemotePlayback")
+        private let logger = Logger(subsystem: "com.lemonyclick.orchestrion", category: "RemotePlayback")
 
         init(
             recover: @escaping () async throws -> [any RemotePlaybackPublication] = {

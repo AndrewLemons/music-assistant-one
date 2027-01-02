@@ -1,5 +1,5 @@
 // Copy to Signing.local.xcconfig for local device/distribution builds.
 DEVELOPMENT_TEAM = YOUR_TEAM_ID
-// ONE_BUNDLE_ID = com.example.music-assistant-one
+// APP_BUNDLE_ID = com.example.orchestrion
 // Building for an iPhone with a team Apple hasn't approved for CarPlay (see docs/CARPLAY.md):
-// ONE_IOS_ENTITLEMENTS = App/Resources/RemotePlayback.entitlements
+// APP_IOS_ENTITLEMENTS = App/Resources/RemotePlayback.entitlements

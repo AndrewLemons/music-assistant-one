@@ -26,7 +26,7 @@ public struct IndependentAudioClient: Sendable, Equatable {
     }
 
     public func isAvailable(session: URLSession = .shared) async throws -> Bool {
-        let (data, response) = try await session.data(for: request(path: "one/v1/capabilities"))
+        let (data, response) = try await session.data(for: request(path: "orchestrion/v1/capabilities"))
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         if http.statusCode == 404 {
             return false
@@ -42,7 +42,7 @@ public struct IndependentAudioClient: Sendable, Equatable {
         format: AudioEncoding = .flac,
         session: URLSession = .shared
     ) async throws -> ResolvedAudio {
-        var request = request(path: "one/v1/resolve")
+        var request = request(path: "orchestrion/v1/resolve")
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(JSONValue.object([
@@ -56,7 +56,7 @@ public struct IndependentAudioClient: Sendable, Equatable {
         let value = try JSONDecoder().decode(JSONValue.self, from: data)
         // Tickets can address one audio resource, never arbitrary remote hosts or URL credentials.
         let parts = value["path"].string?.split(separator: "/", omittingEmptySubsequences: false) ?? []
-        guard parts.count == 4, parts[0 ... 2] == ["one", "v1", "audio"],
+        guard parts.count == 4, parts[0 ... 2] == ["orchestrion", "v1", "audio"],
               parts[3].hasSuffix("." + format.fileExtension),
               UUID(uuidString: String(parts[3].dropLast(format.fileExtension.count + 1))) != nil,
               let path = value["path"].string
@@ -67,7 +67,7 @@ public struct IndependentAudioClient: Sendable, Equatable {
         if !ready {
             guard let stream = value["stream"].string else { throw URLError(.badServerResponse) }
             let parts = stream.split(separator: "/", omittingEmptySubsequences: false)
-            guard parts.count == 5, parts[0 ... 2] == ["one", "v1", "stream"],
+            guard parts.count == 5, parts[0 ... 2] == ["orchestrion", "v1", "stream"],
                   UUID(uuidString: String(parts[3])) != nil, parts[4] == "index.m3u8"
             else {
                 throw MAError.message("The server returned an invalid audio address.")
@@ -79,7 +79,7 @@ public struct IndependentAudioClient: Sendable, Equatable {
 
     public func audioRequest(for media: MediaItem, format: AudioEncoding = .flac) throws -> URLRequest {
         var components = URLComponents(
-            url: server.endpoint("one/v1/file." + format.fileExtension),
+            url: server.endpoint("orchestrion/v1/file." + format.fileExtension),
             resolvingAgainstBaseURL: false
         )!
         components.queryItems = [
@@ -87,14 +87,14 @@ public struct IndependentAudioClient: Sendable, Equatable {
             URLQueryItem(name: "format", value: format.rawValue),
         ]
         guard let url = components.url else { throw URLError(.badURL) }
-        var result = request(path: "one/v1/file." + format.fileExtension)
+        var result = request(path: "orchestrion/v1/file." + format.fileExtension)
         result.url = url; result.timeoutInterval = 210
         return result
     }
 
     /// Replaces the renewable preparation window, in playback order. Empty releases hints.
     public func prepare(_ media: [MediaItem], format: AudioEncoding = .flac) async throws {
-        var request = request(path: "one/v1/prepare")
+        var request = request(path: "orchestrion/v1/prepare")
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(JSONValue.object([

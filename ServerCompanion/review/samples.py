@@ -92,7 +92,7 @@ def main():
             name = f"{number:02d} - {title}.flac"
             metadata = {"title": title, "artist": artist, "album": ALBUM, "album_artist": ALBUM_ARTIST,
                         "track": f"{number}/{len(TRACKS)}", "disc": "1/1", "date": "2026", "genre": "Ambient",
-                        "copyright": "Original synthesized sample for Music Assistant One review"}
+                        "copyright": "Original synthesized sample for Orchestrion review"}
             arguments = [arg for key, value in metadata.items() for arg in ("-metadata", f"{key}={value}")]
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-i", str(cover), "-map", "0:a", "-map", "1:v",
                             "-c:a", "flac", "-c:v", "mjpeg", "-disposition:v", "attached_pic", *arguments,

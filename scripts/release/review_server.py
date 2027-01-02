@@ -22,7 +22,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 GRAPHQL = "https://backboard.railway.com/graphql/v2"
-USER_AGENT = "music-assistant-one-release (+https://github.com/AndrewLemons/music-assistant-one)"
+USER_AGENT = "orchestrion-release (+https://github.com/AndrewLemons/orchestrion)"
 DONE = {"SUCCESS"}
 FAILED = {"FAILED", "CRASHED", "REMOVED", "SKIPPED"}
 

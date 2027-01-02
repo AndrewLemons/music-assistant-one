@@ -1,4 +1,4 @@
-# Building and distributing Music Assistant One
+# Building and distributing Orchestrion
 
 Releases are built, signed, uploaded to TestFlight, and notarized by CI; see [release maintenance](RELEASING.md). This page covers signing identity and the manual steps, which remain useful for local verification or if CI is unavailable.
 
@@ -22,7 +22,7 @@ The bundle ID change gives the app a new preferences/sandbox identity. Expect to
 
 ## macOS: direct download
 
-1. Open the project, select **MusicAssistantOne → My Mac**, and run it. Test sign-in, discovery, local playback, and restart persistence.
+1. Open the project, select **Orchestrion → My Mac**, and run it. Test sign-in, discovery, local playback, and restart persistence.
 2. Choose **Product → Archive** (Release). In Organizer select **Distribute App → Direct Distribution**, or the custom **Developer ID** workflow where offered by your Xcode version.
 3. Let Xcode sign using **Developer ID Application for your team**, submit for notarization, and export the notarized app. A development-signed archive is an intermediate product; export re-signs it for distribution.
 4. Test the exported app, including a downloaded/quarantined copy on another Mac. Distribute a ZIP or DMG containing the stapled app. A plain ZIP/app does not need a Developer ID Installer certificate; a signed installer package does.
@@ -31,14 +31,14 @@ CLI archive and export (run from the repository root):
 
 ```sh
 mkdir -p artifacts/release
-xcodebuild -project MusicAssistantOne.xcodeproj -scheme MusicAssistantOne \
+xcodebuild -project Orchestrion.xcodeproj -scheme Orchestrion \
   -configuration Release -destination 'generic/platform=macOS' \
   -derivedDataPath DerivedData-release \
-  -archivePath artifacts/release/MusicAssistantOne-macOS.xcarchive \
+  -archivePath artifacts/release/Orchestrion-macOS.xcarchive \
   -allowProvisioningUpdates archive
 
 xcodebuild -exportArchive \
-  -archivePath artifacts/release/MusicAssistantOne-macOS.xcarchive \
+  -archivePath artifacts/release/Orchestrion-macOS.xcarchive \
   -exportOptionsPlist Distribution/ExportOptions-macOS.plist \
   -exportPath artifacts/release/macOS -allowProvisioningUpdates
 ```
@@ -46,27 +46,27 @@ xcodebuild -exportArchive \
 The CLI export above signs but does **not** notarize. Configure notarization credentials once in your own terminal (follow the prompts; do not paste credentials into chat):
 
 ```sh
-xcrun notarytool store-credentials music-assistant-one
+xcrun notarytool store-credentials orchestrion
 ```
 
 Use your Apple Account, development team, and an app-specific password, or the API-key authentication supported by notarytool. Then:
 
 ```sh
-ditto -c -k --keepParent 'artifacts/release/macOS/Music Assistant One.app' \
-  artifacts/release/MusicAssistantOne-notarization.zip
-xcrun notarytool submit artifacts/release/MusicAssistantOne-notarization.zip \
-  --keychain-profile music-assistant-one --wait
+ditto -c -k --keepParent 'artifacts/release/macOS/Orchestrion.app' \
+  artifacts/release/Orchestrion-notarization.zip
+xcrun notarytool submit artifacts/release/Orchestrion-notarization.zip \
+  --keychain-profile orchestrion --wait
 ```
 
-Proceed only if the result is **Accepted**. If rejected, retrieve the submission log with `xcrun notarytool log SUBMISSION_ID --keychain-profile music-assistant-one` and fix the reported issue.
+Proceed only if the result is **Accepted**. If rejected, retrieve the submission log with `xcrun notarytool log SUBMISSION_ID --keychain-profile orchestrion` and fix the reported issue.
 
 ```sh
-xcrun stapler staple 'artifacts/release/macOS/Music Assistant One.app'
-xcrun stapler validate 'artifacts/release/macOS/Music Assistant One.app'
-codesign --verify --deep --strict --verbose=2 'artifacts/release/macOS/Music Assistant One.app'
-spctl --assess --type execute --verbose=2 'artifacts/release/macOS/Music Assistant One.app'
-ditto -c -k --keepParent 'artifacts/release/macOS/Music Assistant One.app' \
-  artifacts/release/MusicAssistantOne-macOS.zip
+xcrun stapler staple 'artifacts/release/macOS/Orchestrion.app'
+xcrun stapler validate 'artifacts/release/macOS/Orchestrion.app'
+codesign --verify --deep --strict --verbose=2 'artifacts/release/macOS/Orchestrion.app'
+spctl --assess --type execute --verbose=2 'artifacts/release/macOS/Orchestrion.app'
+ditto -c -k --keepParent 'artifacts/release/macOS/Orchestrion.app' \
+  artifacts/release/Orchestrion-macOS.zip
 ```
 
 The final ZIP is created **after** stapling. Keep the archive and dSYMs for crash symbolication. Check that the exported signature has your expected team, the correct identifier, hardened runtime, and no `get-task-allow` debug entitlement.
@@ -74,7 +74,7 @@ The final ZIP is created **after** stapling. Keep the archive and dSYMs for cras
 ## iOS: archive, TestFlight, App Store
 
 1. In Apple Developer Certificates, Identifiers & Profiles, ensure the explicit App ID `com.lemonyclick.music-assistant-one` belongs to the team. Automatic signing may already have registered it during a build.
-2. Create an iOS app record in **App Store Connect → My Apps → +**. Select the matching bundle ID, display name, primary language, and a private SKU such as `music-assistant-one`. The bundle ID becomes fixed after the first uploaded build. The same identifier can support a later macOS platform under a universal-purchase record.
+2. Create an iOS app record in **App Store Connect → My Apps → +**. Select the matching bundle ID, display name, primary language, and a private SKU such as `orchestrion`. The bundle ID becomes fixed after the first uploaded build. The same identifier can support a later macOS platform under a universal-purchase record.
 3. Connect an iPhone/iPad, enable Developer Mode if prompted, select it in Xcode, and test. A simulator cannot establish physical-device background audio or signing behavior.
 4. Select **Any iOS Device (arm64)** or another generic iOS device destination, then **Product → Archive**. Use the app scheme, not a test scheme.
 5. In Organizer, choose **Distribute App → App Store Connect → Upload** and automatic signing. Complete validation and encryption questions. An archive is a local `.xcarchive`; Xcode packages and uploads the app. You do not email Apple the archive.
@@ -83,19 +83,19 @@ The final ZIP is created **after** stapling. Keep the archive and dSYMs for cras
 CLI archive:
 
 ```sh
-xcodebuild -project MusicAssistantOne.xcodeproj -scheme MusicAssistantOne \
+xcodebuild -project Orchestrion.xcodeproj -scheme Orchestrion \
   -configuration Release -destination 'generic/platform=iOS' \
   -derivedDataPath DerivedData-ios-release \
-  -archivePath artifacts/release/MusicAssistantOne-iOS.xcarchive \
+  -archivePath artifacts/release/Orchestrion-iOS.xcarchive \
   -allowProvisioningUpdates archive
-open artifacts/release/MusicAssistantOne-iOS.xcarchive
+open artifacts/release/Orchestrion-iOS.xcarchive
 ```
 
 Optional local App Store Connect export (does not upload):
 
 ```sh
 xcodebuild -exportArchive \
-  -archivePath artifacts/release/MusicAssistantOne-iOS.xcarchive \
+  -archivePath artifacts/release/Orchestrion-iOS.xcarchive \
   -exportOptionsPlist Distribution/ExportOptions-iOS.plist \
   -exportPath artifacts/release/iOS -allowProvisioningUpdates
 ```
