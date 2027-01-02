@@ -145,6 +145,95 @@ final class MusicAssistantOneUITests: XCTestCase {
         }
     #endif
 
+    #if os(iOS)
+        @MainActor
+        func testPlaylistCanBeCreatedFilledRenamedAndDeleted() {
+            let app = launchApp("--demo")
+            XCTAssertTrue(app.tabBars.buttons["Library"].waitForExistence(timeout: 10))
+            app.tabBars.buttons["Library"].tap()
+            app.buttons["category-Playlists"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["New Playlist"].waitForExistence(timeout: 5))
+            app.buttons["New Playlist"].tap()
+            name(app, in: "New Playlist", "Sunday", confirm: "Create")
+
+            // A new playlist opens, ready for songs.
+            XCTAssertTrue(app.staticTexts["collectionTitle"].waitForExistence(timeout: 5))
+            XCTAssertEqual(app.staticTexts["collectionTitle"].label, "Sunday")
+            XCTAssertTrue(app.buttons["Add Songs"].waitForExistence(timeout: 5))
+            app.buttons["Add Songs"].tap()
+            for song in ["First Light", "Open Water"] {
+                let add = app.buttons["add-\(song)"]
+                XCTAssertTrue(add.waitForExistence(timeout: 5))
+                add.tap()
+                let added = expectation(for: NSPredicate(format: "value == 'Added'"), evaluatedWith: add)
+                wait(for: [added], timeout: 5)
+            }
+            app.buttons["Done"].tap()
+            let first = app.buttons["media-track-First Light"]
+            let second = app.buttons["media-track-Open Water"]
+            XCTAssertTrue(second.waitForExistence(timeout: 5))
+            XCTAssertTrue(first.exists)
+
+            app.buttons["More options for Sunday"].tap()
+            app.buttons["Edit Songs"].tap()
+            XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+            let editing = XCTAttachment(screenshot: app.screenshot())
+            editing.name = "Playlist - Editing"
+            editing.lifetime = .keepAlways
+            add(editing)
+            app.buttons["Done"].tap()
+
+            second.swipeLeft()
+            app.buttons["Remove"].firstMatch.tap()
+            XCTAssertTrue(second.waitForNonExistence(timeout: 5))
+            app.buttons["More options for First Light"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Remove from Playlist"].waitForExistence(timeout: 5))
+            app.buttons["Remove from Playlist"].tap()
+            XCTAssertTrue(first.waitForNonExistence(timeout: 5))
+
+            app.buttons["More options for Sunday"].tap()
+            app.buttons["Rename…"].tap()
+            name(app, in: "Rename Playlist", " Morning", confirm: "Rename")
+            XCTAssertTrue(app.buttons["More options for Sunday Morning"].waitForExistence(timeout: 5))
+            app.buttons["More options for Sunday Morning"].tap()
+            app.buttons["Delete Playlist…"].tap()
+            app.alerts.buttons["Delete"].tap()
+            // The page closes, and the list no longer shows it.
+            XCTAssertTrue(app.buttons["New Playlist"].waitForExistence(timeout: 5))
+            XCTAssertTrue(text(app, "A slow morning").exists)
+            XCTAssertFalse(text(app, "Sunday Morning").exists)
+        }
+
+        @MainActor
+        func testSongCanStartANewPlaylist() {
+            let app = launchApp("--demo")
+            let album = app.buttons["card-album-Open Water"].firstMatch
+            XCTAssertTrue(album.waitForExistence(timeout: 10))
+            album.tap()
+            XCTAssertTrue(app.buttons["media-track-First Light"].waitForExistence(timeout: 5))
+            app.collectionViews.firstMatch.swipeUp()
+            app.buttons["More options for First Light"].firstMatch.tap()
+            app.buttons["Add to Playlist…"].tap()
+            XCTAssertTrue(app.buttons["newPlaylist"].waitForExistence(timeout: 5))
+            let picker = XCTAttachment(screenshot: app.screenshot())
+            picker.name = "Add to Playlist"
+            picker.lifetime = .keepAlways
+            add(picker)
+            app.buttons["newPlaylist"].tap()
+            name(app, in: "New Playlist", "Sunrise", confirm: "Create")
+            XCTAssertTrue(text(app, "Added to Sunrise").waitForExistence(timeout: 5))
+        }
+
+        @MainActor
+        private func name(_ app: XCUIApplication, in title: String, _ text: String, confirm: String) {
+            let alert = app.alerts[title]
+            XCTAssertTrue(alert.waitForExistence(timeout: 5))
+            alert.textFields.firstMatch.tap()
+            alert.textFields.firstMatch.typeText(text)
+            alert.buttons[confirm].tap()
+        }
+    #endif
+
     @MainActor
     func testDownloadsIsDiscoverableAndHasAccessibleStorageControls() {
         let app = launchApp("--demo")

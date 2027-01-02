@@ -10,6 +10,8 @@ struct PlaylistPicker: View {
     @State private var waitingForQuery = false
     @State private var loadGeneration = UUID()
     @State private var adding = false
+    @State private var naming = false
+    @State private var name = ""
     @State private var error: String?
 
     private var query: String {
@@ -55,6 +57,23 @@ struct PlaylistPicker: View {
                         description: Text("Connect to your server to edit playlists.")
                     )
                 } else {
+                    Button {
+                        // An album or playlist usually keeps its name.
+                        name = item.isCollection ? item.name : ""
+                        naming = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "plus").font(.title3.weight(.medium)).foregroundStyle(.tint)
+                                .frame(width: 48, height: 48)
+                                .background(.quaternary, in: .rect(cornerRadius: 7))
+                            Text("New Playlist…").foregroundStyle(.tint)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 4).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(adding)
+                    .accessibilityIdentifier("newPlaylist")
                     if waitingForQuery || page.isLoading, playlists.isEmpty {
                         ProgressView().frame(maxWidth: .infinity)
                     }
@@ -63,7 +82,7 @@ struct PlaylistPicker: View {
                             ContentUnavailableView(
                                 "No Playlists",
                                 systemImage: "music.note.list",
-                                description: Text("Create a playlist in Music Assistant.")
+                                description: Text("Choose New Playlist to make your first.")
                             )
                         } else {
                             ContentUnavailableView.search(text: query)
@@ -71,12 +90,7 @@ struct PlaylistPicker: View {
                     }
                     ForEach(playlists) { playlist in
                         Button {
-                            adding = true; error = nil
-                            Task {
-                                do { try await model.addToPlaylist(item, playlist: playlist); dismiss() }
-                                catch { self.error = error.localizedDescription }
-                                adding = false
-                            }
+                            add(to: playlist.name) { try await model.addToPlaylist(item, playlist: playlist) }
                         } label: {
                             HStack(spacing: 12) {
                                 ArtworkView(item: playlist, cornerRadius: 7).frame(width: 48, height: 48)
@@ -130,11 +144,31 @@ struct PlaylistPicker: View {
                 await reload()
             }
             .onDisappear { page.suspend() }
+            .alert("New Playlist", isPresented: $naming) {
+                TextField("Name", text: $name).accessibilityIdentifier("playlistName")
+                Button("Cancel", role: .cancel) {}
+                Button("Create") {
+                    add(to: name) { _ = try await model.createPlaylist(named: name, adding: item) }
+                }
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         }
         .interactiveDismissDisabled(adding)
         #if os(macOS)
             .frame(width: 440, height: 500)
         #endif
+    }
+
+    private func add(to playlist: String, _ action: @escaping () async throws -> Void) {
+        adding = true; error = nil
+        Task {
+            do {
+                try await action()
+                dismiss()
+                model.showNotice("Added to \(playlist)", symbol: "checkmark.circle")
+            } catch { self.error = error.localizedDescription }
+            adding = false
+        }
     }
 
     private func reload() async {
@@ -164,19 +198,5 @@ struct PlaylistPicker: View {
     private func loadNext() async {
         guard canLoad, page.request == request else { return }
         await model.loadEditablePlaylistPage(page)
-    }
-}
-
-extension EnvironmentValues {
-    @Entry var presentPlaylist: (MediaItem) -> Void = { _ in }
-}
-
-/// Each presentation surface owns its picker, including sheets such as Playing Next.
-struct PlaylistPresentation: ViewModifier {
-    @State private var item: MediaItem?
-    func body(content: Content) -> some View {
-        content
-            .environment(\.presentPlaylist) { item = $0 }
-            .sheet(item: $item) { PlaylistPicker(item: $0) }
     }
 }

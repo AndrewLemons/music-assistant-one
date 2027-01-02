@@ -111,6 +111,14 @@ final class AppModel {
     var queueError: String?
     var albums: [MediaItem] = []
     var playlists: [MediaItem] = []
+    var playlistChanges = PlaylistChanges()
+    var previewPlaylistSongs: [String: [MediaItem]] = [:]
+    /// Playlists as edited here, until the server has finished every edit to them.
+    var playlistDrafts: [String: PlaylistSongs] = [:]
+    /// How many songs the server is still adding to each playlist.
+    var playlistAdditions: [String: Int] = [:]
+    @ObservationIgnored var playlistEdit: Task<Void, any Error>?
+    @ObservationIgnored var playlistRefresh: Task<Void, Never>?
     var tracks: [MediaItem] = []
     var libraryLoading = false
     var libraryError: String?
@@ -120,7 +128,7 @@ final class AppModel {
     private var searchGeneration = UUID()
     private(set) var searchDebouncing = false
     private var libraryCacheTask: Task<Void, Never>?
-    private var librarySnapshots: [String: [MediaItem]] = [:]
+    var librarySnapshots: [String: [MediaItem]] = [:]
     var showNowPlaying = false
     var showQueue = false
     let router = Router()
@@ -153,7 +161,7 @@ final class AppModel {
     private var reconnectTask: Task<Void, Never>?
     private var selectionTask: Task<Void, Never>?
     private var queueRefreshTask: Task<Void, Never>?
-    private var generation = UUID()
+    var generation = UUID()
     private(set) var isDemo = false
     private var systemMedia: SystemMedia?
 
@@ -529,6 +537,10 @@ final class AppModel {
         albums = []; playlists = []; tracks = []; searchText = ""; homeShelves = []
         mediaOverrides = [:]
         librarySnapshots = [:]
+        playlistEdit?.cancel(); playlistEdit = nil
+        playlistRefresh?.cancel(); playlistRefresh = nil
+        playlistChanges = PlaylistChanges(); previewPlaylistSongs = [:]
+        playlistDrafts = [:]; playlistAdditions = [:]
         isDemo = false
         showNowPlaying = false; showPlayers = false
     }
@@ -685,7 +697,7 @@ final class AppModel {
         return Array((existing + items).lazy.filter { ids.insert($0.id).inserted }.prefix(500))
     }
 
-    private func fetchMediaPage(_ request: MediaPageRequest, offset: Int, limit: Int) async throws -> [MediaItem] {
+    func fetchMediaPage(_ request: MediaPageRequest, offset: Int, limit: Int) async throws -> [MediaItem] {
         let epoch = generation
         guard connection == .connected else { throw CancellationError() }
         let result = try await api.command(request.command, args: request.arguments(offset: offset, limit: limit))
@@ -885,7 +897,7 @@ final class AppModel {
         let items: [MediaItem]
     }
 
-    private(set) var homeShelves: [HomeShelf] = []
+    var homeShelves: [HomeShelf] = []
     private(set) var homeLoading = false
     private var homeLoaded = Date.distantPast
 
@@ -993,7 +1005,7 @@ final class AppModel {
 
     func collectionTracks(_ item: MediaItem) async throws -> [MediaItem] {
         if isDemo {
-            return tracks
+            return previewPlaylistSongs[item.uri] ?? tracks
         }
         guard connection == .connected else {
             if let saved = downloads.collections.first(where: { $0.metadata["uri"].string == item.uri }) {
@@ -1002,9 +1014,13 @@ final class AppModel {
             throw MAError.message("Connect to your server to load these songs.")
         }
         let epoch = generation
-        let args: [String: JSONValue] = [
+        var args: [String: JSONValue] = [
             "item_id": .string(item.itemID), "provider_instance_id_or_domain": .string(item.provider),
         ]
+        if item.kind == "playlist" {
+            // Every song; the server otherwise stops at 500.
+            args["limit"] = .number(0)
+        }
         if item.kind == "artist" {
             // An artist plays its top songs, then the rest of its songs, as in the system Music app.
             async let top = api.command("music/artists/top_tracks", args: args)
@@ -1066,17 +1082,6 @@ final class AppModel {
                 self.error = error.localizedDescription
             }
         }
-    }
-
-    func addToPlaylist(_ item: MediaItem, playlist: MediaItem) async throws {
-        guard !isDemo else { throw MAError.message("Connect to your server to edit playlists.") }
-        let epoch = generation
-        let songs = item.isCollection ? try await collectionTracks(item) : [item]
-        guard epoch == generation else { throw CancellationError() }
-        guard !songs.isEmpty else { throw MAError.message("There are no songs to add.") }
-        _ = try await api.command("music/playlists/add_playlist_tracks", args: [
-            "db_playlist_id": .string(playlist.itemID), "uris": .array(songs.map { .string($0.uri) }),
-        ])
     }
 
     func play(_ item: MediaItem, option: String = "replace") async {
@@ -1657,7 +1662,7 @@ final class AppModel {
         saved.map { Self.libraryCachePrefix + $0.address.baseURL.absoluteString }
     }
 
-    private func saveLibrary() {
+    func saveLibrary() {
         guard let key = libraryCacheKey else { return }
         func metadata(_ items: [MediaItem]) -> JSONValue {
             .array(items.map { item in
@@ -1900,10 +1905,11 @@ final class AppModel {
 
     /// A brief message for a failed command that the interface already reverted.
     private(set) var notice: String?
+    private(set) var noticeSymbol = ""
     private var noticeTask: Task<Void, Never>?
 
-    func showNotice(_ message: String) {
-        notice = message
+    func showNotice(_ message: String, symbol: String = "exclamationmark.circle") {
+        notice = message; noticeSymbol = symbol
         noticeTask?.cancel()
         noticeTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -1932,6 +1938,7 @@ final class AppModel {
         if name.hasPrefix("player_") {
             systemMedia?.update()
         }
+        playlistEvent(name, event)
         if name == "queue_updated" || name == "queue_time_updated" {
             let date = Date.now
             var applied = false
@@ -2044,7 +2051,7 @@ final class AppModel {
         }
     }
 
-    private nonisolated static func items(_ value: JSONValue) -> [MediaItem] {
+    nonisolated static func items(_ value: JSONValue) -> [MediaItem] {
         (value["items"] == .null ? value.array : value["items"].array).map(MediaItem.init)
     }
 }
@@ -2523,8 +2530,8 @@ extension AppModel {
             item("Blue in Green", "Sunday Sessions"),
         ]
         playlists = [
-            item("A slow morning", "Your library", "playlist"),
-            item("On the way home", "Your library", "playlist"),
+            Self.previewPlaylist("A slow morning"),
+            Self.previewPlaylist("On the way home"),
         ]
         tracks = [item("Open Water", "The Quiet Hours", "track"), item("First Light", "June & August", "track")]
         players = [

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0226966FE247DEBDE16F9BA6 /* AudioDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0973FB8AF90F7C61A55F9B /* AudioDownloads.swift */; };
+		04C80272E98C556E731CF08B /* PlaylistEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB21FDE6394D3F89A34BE1B8 /* PlaylistEditing.swift */; };
 		0673BD8F40DAE002290B2C4C /* MusicAssistantCore in Frameworks */ = {isa = PBXBuildFile; productRef = FB59CAB1C6E26EB7D4E482EE /* MusicAssistantCore */; };
 		07752067E003A1CE4FD261E5 /* QueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7963F43CE85B4A51644EA6E2 /* QueueView.swift */; };
 		109C9A7C1D1C46A3FCB5ADA4 /* AuthenticatedSendspinTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6AE691A8B02EDF0431D0DDC /* AuthenticatedSendspinTransport.swift */; };
@@ -28,6 +29,7 @@
 		4419C66A89F1F7D35F0EE791 /* PlayersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 542B1F3448475B2D0A0E5D88 /* PlayersView.swift */; };
 		4ACD85756D5EC92202E1B6AD /* RemotePlaybackPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9074955B020C1A9DDAB7AA80 /* RemotePlaybackPublisher.swift */; };
 		4DD6841A1E43F342B4BEBFBC /* PlaybackAudioSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDDB89AE33AE65FAC9B370EF /* PlaybackAudioSession.swift */; };
+		518A82D9E4D42C1EB51285C6 /* Playlists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0624C3940BDEFBE0C49FAF84 /* Playlists.swift */; };
 		58BC3ED6626AB1310452242A /* IndependentPlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABECF8573DE6765473ED117 /* IndependentPlaybackTests.swift */; };
 		58E007D06685ACFC423FFFB4 /* ServerAddressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D1E4BA2C7659F502C46DB7F /* ServerAddressView.swift */; };
 		5D24B9ED203FBB2987C45FEC /* ArtworkLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6365FE1B586751969E4FA344 /* ArtworkLoader.swift */; };
@@ -136,6 +138,7 @@
 		01BEAAB9AFB2E27A76974BC5 /* CarPlay.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CarPlay.entitlements; sourceTree = "<group>"; };
 		02929DFDC509472AFCCB4812 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		05A0914E35698988D2533CA0 /* PlaybackControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackControls.swift; sourceTree = "<group>"; };
+		0624C3940BDEFBE0C49FAF84 /* Playlists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playlists.swift; sourceTree = "<group>"; };
 		08FF06655F3347C50C3D71D9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		10BC9ED65B9BFFE8B3128C8F /* ServerDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerDiscovery.swift; sourceTree = "<group>"; };
 		13DBA2F2E013F4767562936E /* SpeakerCardWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerCardWidget.swift; sourceTree = "<group>"; };
@@ -189,6 +192,7 @@
 		C322E5A5C2FDED8237ADFCA1 /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
 		C5F2EC3964901267A6C76D04 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		C83C706BAA6F4CC06D593E6C /* SendspinKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SendspinKit; path = .dependencies/SendspinKit; sourceTree = SOURCE_ROOT; };
+		CB21FDE6394D3F89A34BE1B8 /* PlaylistEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistEditing.swift; sourceTree = "<group>"; };
 		CE2542622C1B0FA9F0AB6323 /* MusicAssistantOneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicAssistantOneApp.swift; sourceTree = "<group>"; };
 		D0FDDF81CE266B5958A6C487 /* Navigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Navigation.swift; sourceTree = "<group>"; };
 		D2207361CDFDD4603E5562D2 /* DownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsView.swift; sourceTree = "<group>"; };
@@ -388,6 +392,7 @@
 				B474CC8372A7DDA2027AC120 /* NowPlayingView.swift */,
 				240526DD120F774A74313620 /* OnboardingView.swift */,
 				542B1F3448475B2D0A0E5D88 /* PlayersView.swift */,
+				CB21FDE6394D3F89A34BE1B8 /* PlaylistEditing.swift */,
 				60DD17AD962044CE31385C67 /* PlaylistPicker.swift */,
 				7963F43CE85B4A51644EA6E2 /* QueueView.swift */,
 				C5F2EC3964901267A6C76D04 /* RootView.swift */,
@@ -405,6 +410,7 @@
 				02929DFDC509472AFCCB4812 /* AppModel.swift */,
 				CE2542622C1B0FA9F0AB6323 /* MusicAssistantOneApp.swift */,
 				D0FDDF81CE266B5958A6C487 /* Navigation.swift */,
+				0624C3940BDEFBE0C49FAF84 /* Playlists.swift */,
 				9FFB35F832DAA42E4C81D947 /* CarPlay */,
 				88F7244E04D4EE6294741905 /* Resources */,
 				377AD2E721A9F91CF0FE8388 /* Services */,
@@ -679,7 +685,9 @@
 				6D36D37D0802F90E49D0D20D /* PlaybackAudioSession.swift in Sources */,
 				C8904E9ACC8952030C8FB88D /* PlaybackControls.swift in Sources */,
 				4419C66A89F1F7D35F0EE791 /* PlayersView.swift in Sources */,
+				04C80272E98C556E731CF08B /* PlaylistEditing.swift in Sources */,
 				DEC2C4677C9557532F46A5C9 /* PlaylistPicker.swift in Sources */,
+				518A82D9E4D42C1EB51285C6 /* Playlists.swift in Sources */,
 				07752067E003A1CE4FD261E5 /* QueueView.swift in Sources */,
 				F18CA1BF339CA6F708CAA519 /* RemoteBridge.swift in Sources */,
 				DA607749F4A999BC9C11CD6D /* RemotePlaybackAttributes.swift in Sources */,
