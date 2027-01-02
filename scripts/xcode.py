@@ -351,6 +351,11 @@ def bundle_versions(archive):
     return found
 
 
+def replaced_profile(log):
+    """Whether a build failed because the provisioning profile it chose is no longer there."""
+    return re.search(r"input file cannot be found: '[^']*\.(mobileprovision|provisionprofile)'", log) is not None
+
+
 def archive(options):
     """A clean, signed Release archive for delivery. Never uses the compilation cache."""
     signing = [f"DEVELOPMENT_TEAM={options.team}"]
@@ -367,7 +372,15 @@ def archive(options):
                  "-archivePath", options.path, "COMPILER_INDEX_STORE_ENABLE=NO",
                  f"MARKETING_VERSION={options.version}", f"CURRENT_PROJECT_VERSION={options.build}",
                  *signing, "archive"]
-    status, _ = xcodebuild(f"archive-{options.platform}", arguments, timeout=45 * 60)
+    status, log = xcodebuild(f"archive-{options.platform}", arguments, timeout=45 * 60)
+    if status and replaced_profile(log.read_text(errors="replace")):
+        # While it sets up a new identifier, Xcode can replace a profile it already chose. The
+        # replacement is on this machine now, so a second run finds it; a new runner starts over.
+        print("Xcode replaced a provisioning profile during the build. Archiving again.")
+        status, log = xcodebuild(f"archive-{options.platform}-retry", arguments, timeout=45 * 60)
+        if status and replaced_profile(log.read_text(errors="replace")):
+            profiles = Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles"
+            print("Installed profiles:", sorted(path.name for path in profiles.glob("*")))
     if status:
         return status
     versions = bundle_versions(options.path)
